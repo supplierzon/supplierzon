@@ -11,21 +11,31 @@ export default function SellersPage() {
   const [buyerCity, setBuyerCity] = useState('');
   const [buyerState, setBuyerState] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     async function load() {
-      const supabase = getSupabase();
-      const [bRes, sRes] = await Promise.all([
-        supabase.from('brands').select('id, name, logo_url').order('name'),
-        supabase
-          .from('sellers')
-          .select('*, seller_brands(brand_id, brands(name))')
-          .eq('status', 'approved')
-          .order('company_name'),
-      ]);
-      setBrands(bRes.data || []);
-      setSellers(sRes.data || []);
-      setLoading(false);
+      setLoading(true);
+      setLoadError('');
+      try {
+        const supabase = getSupabase();
+        const [bRes, sRes] = await Promise.all([
+          supabase.from('brands').select('id, name, logo_url').order('name'),
+          supabase
+            .from('sellers')
+            .select('*, seller_brands(brand_id, brands(name))')
+            .eq('status', 'approved')
+            .order('company_name'),
+        ]);
+        if (bRes.error) setLoadError(`Brands error: ${bRes.error.message}`);
+        if (sRes.error) setLoadError(`Sellers error: ${sRes.error.message}`);
+        setBrands(bRes.data || []);
+        setSellers(sRes.data || []);
+      } catch (err) {
+        setLoadError(err.message || 'Could not load sellers.');
+      } finally {
+        setLoading(false);
+      }
     }
     load();
   }, []);
@@ -37,7 +47,9 @@ export default function SellersPage() {
     return sellers
       .filter((s) => {
         if (!selectedBrand) return true;
-        return (s.seller_brands || []).some((sb) => String(sb.brand_id) === String(selectedBrand));
+        return (s.seller_brands || []).some(
+          (sb) => String(sb.brand_id) === String(selectedBrand)
+        );
       })
       .map((s) => {
         const sCity = (s.city || '').toLowerCase();
@@ -53,7 +65,11 @@ export default function SellersPage() {
         }
         return { ...s, rank, matchLabel };
       })
-      .sort((a, b) => a.rank - b.rank || a.company_name.localeCompare(b.company_name));
+      .sort(
+        (a, b) =>
+          a.rank - b.rank ||
+          (a.company_name || '').localeCompare(b.company_name || '')
+      );
   }, [sellers, selectedBrand, buyerCity, buyerState]);
 
   return (
@@ -120,6 +136,8 @@ export default function SellersPage() {
           </button>
         </section>
 
+        {loadError && <div className="error-box">{loadError}</div>}
+
         {loading ? (
           <div className="info-box">Loading sellers...</div>
         ) : rankedSellers.length === 0 ? (
@@ -128,68 +146,73 @@ export default function SellersPage() {
           </div>
         ) : (
           <div className="grid">
-            {rankedSellers.map((s) => (
-              <div key={s.id} className="card">
-                <div className="card-body">
-                  <div>
-                    <div className="card-top">
-                      <span className="badge">
-                        {s.city}, {s.state}
-                      </span>
-                      {(buyerCity || buyerState) && (
-                        <span className="badge badge-sub">{s.matchLabel}</span>
-                      )}
-                    </div>
-                    {s.logo_url && (
-                      <img
-                        src={s.logo_url}
-                        alt={s.company_name}
-                        style={{ height: 48, objectFit: 'contain', marginBottom: 8 }}
-                      />
-                    )}
-                    <h3>{s.company_name}</h3>
-                    <div className="specs">
-                      <div className="spec-row">
-                        <span className="spec-label">Brands</span>
-                        <span className="spec-val">
-                          {(s.seller_brands || [])
-                            .map((sb) => sb.brands?.name)
-                            .filter(Boolean)
-                            .join(', ') || '—'}
+            {rankedSellers.map((s) => {
+              const waPhone = (s.phone || '').replace(/\D/g, '');
+              return (
+                <div key={s.id} className="card">
+                  <div className="card-body">
+                    <div>
+                      <div className="card-top">
+                        <span className="badge">
+                          {s.city || '—'}, {s.state || '—'}
                         </span>
+                        {(buyerCity || buyerState) && (
+                          <span className="badge badge-sub">{s.matchLabel}</span>
+                        )}
                       </div>
-                      {s.gst_no && (
-                        <div className="spec-row">
-                          <span className="spec-label">GST</span>
-                          <span className="spec-val">{s.gst_no}</span>
-                        </div>
+                      {s.logo_url && (
+                        <img
+                          src={s.logo_url}
+                          alt={s.company_name || 'Seller logo'}
+                          style={{ height: 48, objectFit: 'contain', marginBottom: 8 }}
+                        />
                       )}
-                      {s.address && (
+                      <h3>{s.company_name || 'Unnamed Seller'}</h3>
+                      <div className="specs">
                         <div className="spec-row">
-                          <span className="spec-label">Address</span>
-                          <span className="spec-val">{s.address}</span>
+                          <span className="spec-label">Brands</span>
+                          <span className="spec-val">
+                            {(s.seller_brands || [])
+                              .map((sb) => sb.brands?.name)
+                              .filter(Boolean)
+                              .join(', ') || '—'}
+                          </span>
                         </div>
+                        {s.gst_no && (
+                          <div className="spec-row">
+                            <span className="spec-label">GST</span>
+                            <span className="spec-val">{s.gst_no}</span>
+                          </div>
+                        )}
+                        {s.address && (
+                          <div className="spec-row">
+                            <span className="spec-label">Address</span>
+                            <span className="spec-val">{s.address}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="btn-row">
+                      {waPhone && (
+                        <a
+                          href={`https://wa.me/${waPhone}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="btn"
+                        >
+                          WhatsApp Seller
+                        </a>
+                      )}
+                      {s.email && (
+                        <a href={`mailto:${s.email}`} className="btn btn-outline">
+                          Email
+                        </a>
                       )}
                     </div>
-                  </div>
-                  <div className="btn-row">
-                    <a
-                      href={`https://wa.me/${s.phone.replace(/\D/g, '')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn"
-                    >
-                      WhatsApp Seller
-                    </a>
-                    {s.email && (
-                      <a href={`mailto:${s.email}`} className="btn btn-outline">
-                        Email
-                      </a>
-                    )}
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>
