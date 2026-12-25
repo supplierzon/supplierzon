@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { formatPriceRange, getSupabase, slugify } from '../../lib/supabase';
 
@@ -29,6 +29,7 @@ export default function AdminPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState({ type: '', text: '' });
+  const loadedUserIdRef = useRef(null);
 
   const [tab, setTab] = useState('products');
   const [categories, setCategories] = useState([]);
@@ -48,19 +49,33 @@ export default function AdminPage() {
 
   useEffect(() => {
     const supabase = getSupabase();
+
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+      setSession(data.session || null);
       setAuthLoading(false);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, sess) => {
-      setSession(sess);
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, sess) => {
+      if (event === 'SIGNED_OUT') {
+        loadedUserIdRef.current = null;
+        setSession(null);
+        return;
+      }
+      if (sess?.user?.id) {
+        setSession((prev) => (prev?.user?.id === sess.user.id ? prev : sess));
+      }
     });
+
     return () => listener.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
-    if (session) loadAll();
-  }, [session]);
+    const userId = session?.user?.id;
+    if (userId && loadedUserIdRef.current !== userId) {
+      loadedUserIdRef.current = userId;
+      loadAll();
+    }
+  }, [session?.user?.id]);
 
   async function loadAll() {
     const supabase = getSupabase();
