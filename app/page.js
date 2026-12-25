@@ -61,9 +61,12 @@ export default function Home() {
   }, []);
 
   const brands = useMemo(() => {
-    const s = new Set(products.map((p) => p.brands?.name).filter(Boolean));
+    const s = new Set(brandRecords.map((b) => b.name).filter(Boolean));
+    products.forEach((p) => {
+      if (p.brands?.name) s.add(p.brands.name);
+    });
     return ['All', ...Array.from(s)];
-  }, [products]);
+  }, [products, brandRecords]);
 
   const seriesList = useMemo(() => {
     const list = products
@@ -167,59 +170,80 @@ export default function Home() {
           </div>
         </section>
 
-        {brandRecords.length > 0 && (
-          <section style={{ marginBottom: 20 }}>
-            <h2 style={{ fontSize: 16, marginBottom: 10, color: '#0f172a' }}>Shop by Brand</h2>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {brandRecords.map((b) => (
+        {/* 1. Product Categories (5-column clean white image tiles) */}
+        {subcategories.length > 0 && (
+          <section className="section-block">
+            <div className="section-head">
+              <h2>Shop by Product Category</h2>
+              {subFilter !== 'All' && (
+                <button className="reset-link" onClick={() => setSubFilter('All')}>
+                  Show All Categories
+                </button>
+              )}
+            </div>
+            <div className="showcase-grid">
+              {subcategories.map((sub) => (
                 <button
-                  key={b.id}
-                  onClick={() => setBrandFilter(b.name)}
-                  className="pill"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '8px 14px',
-                    borderRadius: 10,
-                    background: brandFilter === b.name ? '#0f172a' : '#ffffff',
-                    color: brandFilter === b.name ? '#ffffff' : '#0f172a',
-                  }}
+                  key={sub.id}
+                  type="button"
+                  className={`cat-tile ${subFilter === sub.name ? 'active' : ''}`}
+                  onClick={() =>
+                    setSubFilter((prev) => (prev === sub.name ? 'All' : sub.name))
+                  }
                 >
-                  {b.logo_url && (
-                    <img
-                      src={b.logo_url}
-                      alt={b.name}
-                      style={{ height: 20, maxWidth: 64, objectFit: 'contain' }}
-                    />
+                  {sub.image_url ? (
+                    <img src={sub.image_url} alt={sub.name} className="cat-tile-img" />
+                  ) : (
+                    <div className="cat-tile-placeholder">{sub.name}</div>
                   )}
-                  <span>{b.name}</span>
+                  <span className="cat-tile-name">{sub.name}</span>
                 </button>
               ))}
             </div>
           </section>
         )}
 
-        {subcategories.length > 0 && (
-          <div className="pills">
-            <button
-              className={`pill ${subFilter === 'All' ? 'active' : ''}`}
-              onClick={() => setSubFilter('All')}
-            >
-              All Products
-            </button>
-            {subcategories.map((sub) => (
-              <button
-                key={sub.id}
-                className={`pill ${subFilter === sub.name ? 'active' : ''}`}
-                onClick={() => setSubFilter(sub.name)}
-              >
-                {sub.name}
-              </button>
-            ))}
-          </div>
+        {/* 2. Brands (5-column clean white logo tiles) */}
+        {brandRecords.length > 0 && (
+          <section className="section-block">
+            <div className="section-head">
+              <h2>Shop by Brand</h2>
+              {brandFilter !== 'All' && (
+                <button
+                  className="reset-link"
+                  onClick={() => {
+                    setBrandFilter('All');
+                    setSeriesFilter('All');
+                  }}
+                >
+                  Show All Brands
+                </button>
+              )}
+            </div>
+            <div className="showcase-grid">
+              {brandRecords.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  title={b.name}
+                  className={`brand-tile ${brandFilter === b.name ? 'active' : ''}`}
+                  onClick={() => {
+                    setBrandFilter((prev) => (prev === b.name ? 'All' : b.name));
+                    setSeriesFilter('All');
+                  }}
+                >
+                  {b.logo_url ? (
+                    <img src={b.logo_url} alt={b.name} className="brand-tile-logo" />
+                  ) : (
+                    <span className="brand-tile-fallback">{b.name}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
+        {/* 3. Filters & Search */}
         <section className="filters">
           <input
             type="text"
@@ -264,6 +288,8 @@ export default function Home() {
           <div className="meta-bar">
             <span>
               Showing <strong>{filteredProducts.length}</strong> of {products.length} products
+              {subFilter !== 'All' ? ` in ${subFilter}` : ''}
+              {brandFilter !== 'All' ? ` • ${brandFilter}` : ''}
             </span>
             <Link href="/sellers" className="reset-link">
               View sellers for {brandFilter === 'All' ? 'all brands' : brandFilter} →
