@@ -13,6 +13,7 @@ import {
 export default function Home() {
   const [products, setProducts] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
+  const [brandRecords, setBrandRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -34,12 +35,13 @@ export default function Home() {
       setLoadError('');
       try {
         const supabase = getSupabase();
-        const [prodRes, subRes] = await Promise.all([
+        const [prodRes, subRes, brandRes] = await Promise.all([
           supabase
             .from('products')
             .select('*, brands(name), categories(name), subcategories(name), series_ref:series(name)')
             .order('id', { ascending: false }),
           supabase.from('subcategories').select('*').order('name', { ascending: true }),
+          supabase.from('brands').select('*').order('name', { ascending: true }),
         ]);
 
         if (prodRes.error) {
@@ -47,9 +49,8 @@ export default function Home() {
         } else {
           setProducts(prodRes.data || []);
         }
-        if (!subRes.error) {
-          setSubcategories(subRes.data || []);
-        }
+        if (!subRes.error) setSubcategories(subRes.data || []);
+        if (!brandRes.error) setBrandRecords(brandRes.data || []);
       } catch (err) {
         setLoadError(err.message || 'Could not connect to database.');
       } finally {
@@ -137,9 +138,8 @@ export default function Home() {
             Supplier<span>Zon</span>
           </Link>
           <div className="nav-links">
-            <a href={`mailto:${CONTACT_EMAIL}`} className="nav-btn">
-              {CONTACT_EMAIL}
-            </a>
+            <Link href="/sellers" className="nav-btn">Find Sellers</Link>
+            <Link href="/become-supplier" className="nav-btn">Become a Seller</Link>
             <a
               href={buildWhatsAppLink(null)}
               target="_blank"
@@ -148,9 +148,7 @@ export default function Home() {
             >
               WhatsApp Quote
             </a>
-            <Link href="/admin" className="nav-btn">
-              Admin
-            </Link>
+            <Link href="/admin" className="nav-btn">Admin</Link>
           </div>
         </div>
       </header>
@@ -160,23 +158,47 @@ export default function Home() {
           <div>
             <h1>Industrial Automation Marketplace</h1>
             <p>
-              Browse VFDs, PLCs, HMIs, SMPS, and Relays from Delta Electronics, Schneider Electric, and more. Compare specs and request direct quotes from verified dealers.
+              Select a product category, pick your brand, and connect with verified authorized sellers nearest to your location.
             </p>
           </div>
           <div className="hero-ctas">
-            <a
-              href={buildWhatsAppLink(null)}
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-sm"
-            >
-              WhatsApp: +{WHATSAPP_NUMBER}
-            </a>
-            <a href={`mailto:${CONTACT_EMAIL}`} className="btn btn-outline btn-sm">
-              Email Us
-            </a>
+            <Link href="/sellers" className="btn btn-sm">Find Nearby Sellers</Link>
+            <Link href="/become-supplier" className="btn btn-outline btn-sm">List Your Company</Link>
           </div>
         </section>
+
+        {brandRecords.length > 0 && (
+          <section style={{ marginBottom: 20 }}>
+            <h2 style={{ fontSize: 16, marginBottom: 10, color: '#0f172a' }}>Shop by Brand</h2>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {brandRecords.map((b) => (
+                <button
+                  key={b.id}
+                  onClick={() => setBrandFilter(b.name)}
+                  className="pill"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 14px',
+                    borderRadius: 10,
+                    background: brandFilter === b.name ? '#0f172a' : '#ffffff',
+                    color: brandFilter === b.name ? '#ffffff' : '#0f172a',
+                  }}
+                >
+                  {b.logo_url && (
+                    <img
+                      src={b.logo_url}
+                      alt={b.name}
+                      style={{ height: 20, maxWidth: 64, objectFit: 'contain' }}
+                    />
+                  )}
+                  <span>{b.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {subcategories.length > 0 && (
           <div className="pills">
@@ -243,6 +265,9 @@ export default function Home() {
             <span>
               Showing <strong>{filteredProducts.length}</strong> of {products.length} products
             </span>
+            <Link href="/sellers" className="reset-link">
+              View sellers for {brandFilter === 'All' ? 'all brands' : brandFilter} →
+            </Link>
           </div>
         )}
 
@@ -320,6 +345,8 @@ export default function Home() {
             <strong>SupplierZon</strong> — B2B Industrial Automation Marketplace
           </div>
           <div className="nav-links">
+            <Link href="/sellers">Find Sellers</Link>
+            <Link href="/become-supplier">Become a Seller</Link>
             <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
             <a href={buildWhatsAppLink(null)} target="_blank" rel="noreferrer">
               WhatsApp: +{WHATSAPP_NUMBER}
