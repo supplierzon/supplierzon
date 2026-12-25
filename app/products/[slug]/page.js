@@ -121,6 +121,19 @@ export default async function ProductDetail({ params }) {
               </div>
             </div>
 
+            {product.specs && Object.keys(product.specs).length > 0 && (
+              <div className="specs" style={{ marginTop: 12 }}>
+                {Object.entries(product.specs)
+                  .filter(([, val]) => val && String(val).trim() !== '')
+                  .map(([key, val]) => (
+                    <div className="spec-row" key={key}>
+                      <span className="spec-label">{key}</span>
+                      <span className="spec-val">{val}</span>
+                    </div>
+                  ))}
+              </div>
+            )}
+
             {product.details && (
               <div style={{ marginBottom: 18 }}>
                 <h3 style={{ fontSize: 15, marginBottom: 6 }}>Technical Details</h3>
