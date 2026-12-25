@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   CONTACT_EMAIL,
   WHATSAPP_NUMBER,
-  buildWhatsAppLink,
   formatPriceRange,
   getSupabase,
 } from '../lib/supabase';
@@ -16,6 +15,15 @@ export default function Home() {
   const [brandRecords, setBrandRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+
+  // Dynamic Site Settings (from Admin Panel)
+  const [settings, setSettings] = useState({
+    whatsapp_number: WHATSAPP_NUMBER,
+    contact_email: CONTACT_EMAIL,
+    hero_title: 'Industrial Automation Marketplace',
+    hero_subtitle:
+      'Select a product category, pick your brand, and connect with verified authorized sellers nearest to your location.',
+  });
 
   // Filters
   const [search, setSearch] = useState('');
@@ -35,13 +43,14 @@ export default function Home() {
       setLoadError('');
       try {
         const supabase = getSupabase();
-        const [prodRes, subRes, brandRes] = await Promise.all([
+        const [prodRes, subRes, brandRes, setRes] = await Promise.all([
           supabase
             .from('products')
             .select('*, brands(name), categories(name), subcategories(name), series_ref:series(name)')
             .order('id', { ascending: false }),
           supabase.from('subcategories').select('*').order('name', { ascending: true }),
           supabase.from('brands').select('*').order('name', { ascending: true }),
+          supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
         ]);
 
         if (prodRes.error) {
@@ -51,6 +60,16 @@ export default function Home() {
         }
         if (!subRes.error) setSubcategories(subRes.data || []);
         if (!brandRes.error) setBrandRecords(brandRes.data || []);
+        if (setRes.data) {
+          setSettings({
+            whatsapp_number: setRes.data.whatsapp_number || WHATSAPP_NUMBER,
+            contact_email: setRes.data.contact_email || CONTACT_EMAIL,
+            hero_title: setRes.data.hero_title || 'Industrial Automation Marketplace',
+            hero_subtitle:
+              setRes.data.hero_subtitle ||
+              'Select a product category, pick your brand, and connect with verified authorized sellers nearest to your location.',
+          });
+        }
       } catch (err) {
         setLoadError(err.message || 'Could not connect to database.');
       } finally {
@@ -59,6 +78,8 @@ export default function Home() {
     }
     loadData();
   }, []);
+
+  const waClean = (settings.whatsapp_number || '').replace(/\D/g, '');
 
   const brands = useMemo(() => {
     const s = new Set(brandRecords.map((b) => b.name).filter(Boolean));
@@ -144,7 +165,7 @@ export default function Home() {
             <Link href="/sellers" className="nav-btn">Find Sellers</Link>
             <Link href="/become-supplier" className="nav-btn">Become a Seller</Link>
             <a
-              href={buildWhatsAppLink(null)}
+              href={`https://wa.me/${waClean}`}
               target="_blank"
               rel="noreferrer"
               className="nav-btn nav-btn-wa"
@@ -159,10 +180,8 @@ export default function Home() {
       <main className="container">
         <section className="hero">
           <div>
-            <h1>Industrial Automation Marketplace</h1>
-            <p>
-              Select a product category, pick your brand, and connect with verified authorized sellers nearest to your location.
-            </p>
+            <h1>{settings.hero_title}</h1>
+            <p>{settings.hero_subtitle}</p>
           </div>
           <div className="hero-ctas">
             <Link href="/sellers" className="btn btn-sm">Find Nearby Sellers</Link>
@@ -373,9 +392,9 @@ export default function Home() {
           <div className="nav-links">
             <Link href="/sellers">Find Sellers</Link>
             <Link href="/become-supplier">Become a Seller</Link>
-            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-            <a href={buildWhatsAppLink(null)} target="_blank" rel="noreferrer">
-              WhatsApp: +{WHATSAPP_NUMBER}
+            <a href={`mailto:${settings.contact_email}`}>{settings.contact_email}</a>
+            <a href={`https://wa.me/${waClean}`} target="_blank" rel="noreferrer">
+              WhatsApp: +{settings.whatsapp_number}
             </a>
           </div>
         </div>
@@ -421,7 +440,7 @@ export default function Home() {
                   {submitting ? 'Submitting...' : 'Submit Enquiry'}
                 </button>
                 <a
-                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(form.message)}`}
+                  href={`https://wa.me/${waClean}?text=${encodeURIComponent(form.message)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="btn btn-primary"
