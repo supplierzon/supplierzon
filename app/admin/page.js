@@ -36,6 +36,14 @@ const emptySeller = {
   status: 'approved',
 };
 
+const emptySettings = {
+  whatsapp_number: '919876543210',
+  contact_email: 'supplierzon@gmail.com',
+  hero_title: 'Industrial Automation Marketplace',
+  hero_subtitle:
+    'Select a product category, pick your brand, and connect with verified authorized sellers nearest to your location.',
+};
+
 export default function AdminPage() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -52,6 +60,15 @@ export default function AdminPage() {
   const [products, setProducts] = useState([]);
   const [sellers, setSellers] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
+  const [settings, setSettings] = useState(emptySettings);
+
+  // Edit IDs
+  const [editProductId, setEditProductId] = useState(null);
+  const [editSellerId, setEditSellerId] = useState(null);
+  const [editCatId, setEditCatId] = useState(null);
+  const [editSubId, setEditSubId] = useState(null);
+  const [editBrandId, setEditBrandId] = useState(null);
+  const [editSeriesId, setEditSeriesId] = useState(null);
 
   // Forms
   const [pForm, setPForm] = useState(emptyProduct);
@@ -59,6 +76,7 @@ export default function AdminPage() {
 
   const [newCat, setNewCat] = useState('');
   const [newSub, setNewSub] = useState({ category_id: '', name: '', image_url: '' });
+  const [subImageFile, setSubImageFile] = useState(null);
   const [newBrand, setNewBrand] = useState({ name: '', logo_url: '' });
   const [brandLogoFile, setBrandLogoFile] = useState(null);
   const [newSeries, setNewSeries] = useState({ brand_id: '', subcategory_id: '', name: '' });
@@ -99,7 +117,7 @@ export default function AdminPage() {
 
   async function loadAll() {
     const supabase = getSupabase();
-    const [cRes, scRes, bRes, sRes, pRes, selRes, eRes] = await Promise.all([
+    const [cRes, scRes, bRes, sRes, pRes, selRes, eRes, setRes] = await Promise.all([
       supabase.from('categories').select('*').order('name'),
       supabase.from('subcategories').select('*, categories(name)').order('name'),
       supabase.from('brands').select('*').order('name'),
@@ -113,6 +131,7 @@ export default function AdminPage() {
         .select('*, seller_brands(brand_id, brands(name))')
         .order('id', { ascending: false }),
       supabase.from('enquiries').select('*, products(model_no)').order('id', { ascending: false }),
+      supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
     ]);
     setCategories(cRes.data || []);
     setSubcategories(scRes.data || []);
@@ -121,6 +140,14 @@ export default function AdminPage() {
     setProducts(pRes.data || []);
     setSellers(selRes.data || []);
     setEnquiries(eRes.data || []);
+    if (setRes.data) {
+      setSettings({
+        whatsapp_number: setRes.data.whatsapp_number || emptySettings.whatsapp_number,
+        contact_email: setRes.data.contact_email || emptySettings.contact_email,
+        hero_title: setRes.data.hero_title || emptySettings.hero_title,
+        hero_subtitle: setRes.data.hero_subtitle || emptySettings.hero_subtitle,
+      });
+    }
   }
 
   async function uploadImage(file, prefix) {
@@ -148,7 +175,33 @@ export default function AdminPage() {
     await supabase.auth.signOut();
   }
 
-  async function addProduct(e) {
+  // ---------- PRODUCTS ----------
+  function startEditProduct(p) {
+    setEditProductId(p.id);
+    setImageFile(null);
+    setPForm({
+      category_id: p.category_id || '',
+      subcategory_id: p.subcategory_id || '',
+      brand_id: p.brand_id || '',
+      series_id: p.series_id || '',
+      model_no: p.model_no || '',
+      slug: p.slug || '',
+      power_kw: p.power_kw || '',
+      voltage: p.voltage || '',
+      phase: p.phase || '',
+      price_min: p.price_min ?? '',
+      price_max: p.price_max ?? '',
+      image_url: p.image_url || '',
+      description: p.description || '',
+      details: p.details || '',
+      seo_title: p.seo_title || '',
+      seo_description: p.seo_description || '',
+    });
+    setMsg({ type: '', text: '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function saveProduct(e) {
     e.preventDefault();
     setMsg({ type: '', text: '' });
     const supabase = getSupabase();
@@ -178,8 +231,8 @@ export default function AdminPage() {
       power_kw: pForm.power_kw.trim() || null,
       voltage: pForm.voltage.trim() || null,
       phase: pForm.phase.trim() || null,
-      price_min: pForm.price_min ? Number(pForm.price_min) : null,
-      price_max: pForm.price_max ? Number(pForm.price_max) : null,
+      price_min: pForm.price_min !== '' ? Number(pForm.price_min) : null,
+      price_max: pForm.price_max !== '' ? Number(pForm.price_max) : null,
       image_url: finalImageUrl,
       description: pForm.description.trim() || null,
       details: pForm.details.trim() || null,
@@ -187,49 +240,48 @@ export default function AdminPage() {
       seo_description: pForm.seo_description.trim() || null,
     };
 
-    const { error } = await supabase.from('products').insert([payload]);
+    const { error } = editProductId
+      ? await supabase.from('products').update(payload).eq('id', editProductId)
+      : await supabase.from('products').insert([payload]);
+
     if (error) {
       setMsg({ type: 'err', text: error.message });
     } else {
-      setMsg({ type: 'ok', text: `Product "${payload.model_no}" added successfully.` });
+      setMsg({
+        type: 'ok',
+        text: editProductId
+          ? `Product "${payload.model_no}" updated.`
+          : `Product "${payload.model_no}" added successfully.`,
+      });
+      setEditProductId(null);
       setPForm(emptyProduct);
       setImageFile(null);
       loadAll();
     }
   }
 
-  async function addBrand(e) {
-    e.preventDefault();
+  // ---------- SELLERS ----------
+  function startEditSeller(s) {
+    setEditSellerId(s.id);
+    setSellerLogoFile(null);
+    setSForm({
+      company_name: s.company_name || '',
+      logo_url: s.logo_url || '',
+      gst_no: s.gst_no || '',
+      address: s.address || '',
+      city: s.city || '',
+      state: s.state || '',
+      pincode: s.pincode || '',
+      phone: s.phone || '',
+      email: s.email || '',
+      status: s.status || 'approved',
+    });
+    setSellerBrandIds((s.seller_brands || []).map((sb) => sb.brand_id).filter(Boolean));
     setMsg({ type: '', text: '' });
-    const supabase = getSupabase();
-    let logoUrl = newBrand.logo_url.trim() || null;
-
-    if (brandLogoFile) {
-      try {
-        logoUrl = await uploadImage(brandLogoFile, `brand-${slugify(newBrand.name)}`);
-      } catch (err) {
-        setMsg({ type: 'err', text: `Logo upload failed: ${err.message}` });
-        return;
-      }
-    }
-
-    const { error } = await supabase.from('brands').insert([
-      {
-        name: newBrand.name.trim(),
-        slug: slugify(newBrand.name),
-        logo_url: logoUrl,
-      },
-    ]);
-    if (error) setMsg({ type: 'err', text: error.message });
-    else {
-      setMsg({ type: 'ok', text: `Brand "${newBrand.name}" saved.` });
-      setNewBrand({ name: '', logo_url: '' });
-      setBrandLogoFile(null);
-      loadAll();
-    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function addSellerManual(e) {
+  async function saveSeller(e) {
     e.preventDefault();
     setMsg({ type: '', text: '' });
     if (sellerBrandIds.length === 0) {
@@ -249,38 +301,54 @@ export default function AdminPage() {
       }
     }
 
-    const { data: inserted, error } = await supabase
-      .from('sellers')
-      .insert([
-        {
-          company_name: sForm.company_name.trim(),
-          logo_url: logoUrl,
-          gst_no: sForm.gst_no.trim() || null,
-          address: sForm.address.trim() || null,
-          city: sForm.city.trim(),
-          state: sForm.state.trim(),
-          pincode: sForm.pincode.trim() || null,
-          phone: sForm.phone.trim(),
-          email: sForm.email.trim() || null,
-          status: sForm.status,
-        },
-      ])
-      .select('id')
-      .single();
+    const payload = {
+      company_name: sForm.company_name.trim(),
+      logo_url: logoUrl,
+      gst_no: sForm.gst_no.trim() || null,
+      address: sForm.address.trim() || null,
+      city: sForm.city.trim(),
+      state: sForm.state.trim(),
+      pincode: sForm.pincode.trim() || null,
+      phone: sForm.phone.trim(),
+      email: sForm.email.trim() || null,
+      status: sForm.status,
+    };
 
-    if (error) {
-      setMsg({ type: 'err', text: error.message });
-      return;
+    let sellerId = editSellerId;
+    if (editSellerId) {
+      const { error } = await supabase.from('sellers').update(payload).eq('id', editSellerId);
+      if (error) {
+        setMsg({ type: 'err', text: error.message });
+        return;
+      }
+      await supabase.from('seller_brands').delete().eq('seller_id', editSellerId);
+    } else {
+      const { data: inserted, error } = await supabase
+        .from('sellers')
+        .insert([payload])
+        .select('id')
+        .single();
+      if (error) {
+        setMsg({ type: 'err', text: error.message });
+        return;
+      }
+      sellerId = inserted.id;
     }
 
-    const links = sellerBrandIds.map((bid) => ({ seller_id: inserted.id, brand_id: bid }));
+    const links = sellerBrandIds.map((bid) => ({ seller_id: sellerId, brand_id: bid }));
     const { error: linkErr } = await supabase.from('seller_brands').insert(links);
     if (linkErr) {
       setMsg({ type: 'err', text: `Seller saved, but brand link failed: ${linkErr.message}` });
     } else {
-      setMsg({ type: 'ok', text: `Seller "${sForm.company_name}" added successfully.` });
+      setMsg({
+        type: 'ok',
+        text: editSellerId
+          ? `Seller "${sForm.company_name}" updated.`
+          : `Seller "${sForm.company_name}" added successfully.`,
+      });
     }
 
+    setEditSellerId(null);
     setSForm(emptySeller);
     setSellerLogoFile(null);
     setSellerBrandIds([]);
@@ -297,24 +365,143 @@ export default function AdminPage() {
     }
   }
 
+  // ---------- CATALOG ----------
+  async function saveCategory(e) {
+    e.preventDefault();
+    setMsg({ type: '', text: '' });
+    const supabase = getSupabase();
+    const payload = { name: newCat.trim(), slug: slugify(newCat), is_active: true };
+    const { error } = editCatId
+      ? await supabase.from('categories').update(payload).eq('id', editCatId)
+      : await supabase.from('categories').insert([payload]);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else {
+      setMsg({ type: 'ok', text: editCatId ? 'Category updated.' : 'Category added.' });
+      setEditCatId(null);
+      setNewCat('');
+      loadAll();
+    }
+  }
+
+  async function saveSubcategory(e) {
+    e.preventDefault();
+    setMsg({ type: '', text: '' });
+    const supabase = getSupabase();
+    let imgUrl = newSub.image_url.trim() || null;
+
+    if (subImageFile) {
+      try {
+        imgUrl = await uploadImage(subImageFile, `sub-${slugify(newSub.name)}`);
+      } catch (err) {
+        setMsg({ type: 'err', text: `Image upload failed: ${err.message}` });
+        return;
+      }
+    }
+
+    const payload = {
+      category_id: Number(newSub.category_id),
+      name: newSub.name.trim(),
+      slug: slugify(newSub.name),
+      image_url: imgUrl,
+      is_active: true,
+    };
+
+    const { error } = editSubId
+      ? await supabase.from('subcategories').update(payload).eq('id', editSubId)
+      : await supabase.from('subcategories').insert([payload]);
+
+    if (error) setMsg({ type: 'err', text: error.message });
+    else {
+      setMsg({ type: 'ok', text: editSubId ? 'Sub-category updated.' : 'Sub-category added.' });
+      setEditSubId(null);
+      setNewSub({ category_id: '', name: '', image_url: '' });
+      setSubImageFile(null);
+      loadAll();
+    }
+  }
+
+  async function saveBrand(e) {
+    e.preventDefault();
+    setMsg({ type: '', text: '' });
+    const supabase = getSupabase();
+    let logoUrl = newBrand.logo_url.trim() || null;
+
+    if (brandLogoFile) {
+      try {
+        logoUrl = await uploadImage(brandLogoFile, `brand-${slugify(newBrand.name)}`);
+      } catch (err) {
+        setMsg({ type: 'err', text: `Logo upload failed: ${err.message}` });
+        return;
+      }
+    }
+
+    const payload = {
+      name: newBrand.name.trim(),
+      slug: slugify(newBrand.name),
+      logo_url: logoUrl,
+    };
+
+    const { error } = editBrandId
+      ? await supabase.from('brands').update(payload).eq('id', editBrandId)
+      : await supabase.from('brands').insert([payload]);
+
+    if (error) setMsg({ type: 'err', text: error.message });
+    else {
+      setMsg({ type: 'ok', text: editBrandId ? 'Brand updated.' : `Brand "${newBrand.name}" saved.` });
+      setEditBrandId(null);
+      setNewBrand({ name: '', logo_url: '' });
+      setBrandLogoFile(null);
+      loadAll();
+    }
+  }
+
+  async function saveSeries(e) {
+    e.preventDefault();
+    setMsg({ type: '', text: '' });
+    const supabase = getSupabase();
+    const bName = brands.find((b) => String(b.id) === String(newSeries.brand_id))?.name || '';
+    const payload = {
+      brand_id: Number(newSeries.brand_id),
+      subcategory_id: newSeries.subcategory_id ? Number(newSeries.subcategory_id) : null,
+      name: newSeries.name.trim(),
+      slug: slugify(`${bName} ${newSeries.name}`),
+    };
+
+    const { error } = editSeriesId
+      ? await supabase.from('series').update(payload).eq('id', editSeriesId)
+      : await supabase.from('series').insert([payload]);
+
+    if (error) setMsg({ type: 'err', text: error.message });
+    else {
+      setMsg({ type: 'ok', text: editSeriesId ? 'Series updated.' : 'Series added.' });
+      setEditSeriesId(null);
+      setNewSeries({ brand_id: '', subcategory_id: '', name: '' });
+      loadAll();
+    }
+  }
+
+  // ---------- SETTINGS ----------
+  async function saveSettings(e) {
+    e.preventDefault();
+    setMsg({ type: '', text: '' });
+    const supabase = getSupabase();
+    const { error } = await supabase.from('site_settings').upsert({
+      id: 1,
+      whatsapp_number: settings.whatsapp_number.trim(),
+      contact_email: settings.contact_email.trim(),
+      hero_title: settings.hero_title.trim(),
+      hero_subtitle: settings.hero_subtitle.trim(),
+    });
+    if (error) setMsg({ type: 'err', text: error.message });
+    else setMsg({ type: 'ok', text: 'Site settings saved successfully.' });
+  }
+
   async function deleteRow(table, id) {
     if (!confirm('Delete this item?')) return;
     const supabase = getSupabase();
     const { error } = await supabase.from(table).delete().eq('id', id);
     if (error) setMsg({ type: 'err', text: error.message });
     else loadAll();
-  }
-
-  async function addSimple(table, payload, resetFn) {
-    setMsg({ type: '', text: '' });
-    const supabase = getSupabase();
-    const { error } = await supabase.from(table).insert([payload]);
-    if (error) setMsg({ type: 'err', text: error.message });
-    else {
-      setMsg({ type: 'ok', text: 'Saved successfully.' });
-      resetFn();
-      loadAll();
-    }
   }
 
   if (authLoading) return <div className="container"><div className="info-box">Loading...</div></div>;
@@ -402,6 +589,12 @@ export default function AdminPage() {
           >
             Enquiries ({enquiries.length})
           </button>
+          <button
+            className={`pill ${tab === 'settings' ? 'active' : ''}`}
+            onClick={() => { setTab('settings'); setMsg({ type: '', text: '' }); }}
+          >
+            Site Settings
+          </button>
         </div>
 
         {msg.text && (
@@ -410,11 +603,25 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* PRODUCTS TAB */}
         {tab === 'products' && (
           <>
             <div className="panel">
-              <h2 style={{ fontSize: 18, marginBottom: 12 }}>Add New Product</h2>
-              <form onSubmit={addProduct} className="form-grid">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 style={{ fontSize: 18 }}>
+                  {editProductId ? 'Edit Product' : 'Add New Product'}
+                </h2>
+                {editProductId && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => { setEditProductId(null); setPForm(emptyProduct); setImageFile(null); }}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+              <form onSubmit={saveProduct} className="form-grid">
                 <div>
                   <label className="form-label">Main Category</label>
                   <select
@@ -586,7 +793,9 @@ export default function AdminPage() {
                   />
                 </div>
                 <div className="form-full">
-                  <button type="submit" className="btn btn-primary">Save Product</button>
+                  <button type="submit" className="btn btn-primary">
+                    {editProductId ? 'Update Product' : 'Save Product'}
+                  </button>
                 </div>
               </form>
             </div>
@@ -613,9 +822,14 @@ export default function AdminPage() {
                       <td>{p.series_ref?.name || p.series || '—'}</td>
                       <td>{formatPriceRange(p.price_min, p.price_max)}</td>
                       <td>
-                        <button className="btn btn-danger btn-sm" onClick={() => deleteRow('products', p.id)}>
-                          Delete
-                        </button>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="btn btn-outline btn-sm" onClick={() => startEditProduct(p)}>
+                            Edit
+                          </button>
+                          <button className="btn btn-danger btn-sm" onClick={() => deleteRow('products', p.id)}>
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -625,11 +839,30 @@ export default function AdminPage() {
           </>
         )}
 
+        {/* SELLERS TAB */}
         {tab === 'sellers' && (
           <>
             <div className="panel">
-              <h2 style={{ fontSize: 18, marginBottom: 12 }}>Add Seller Manually</h2>
-              <form onSubmit={addSellerManual} className="form-grid">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 style={{ fontSize: 18 }}>
+                  {editSellerId ? 'Edit Seller' : 'Add Seller Manually'}
+                </h2>
+                {editSellerId && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setEditSellerId(null);
+                      setSForm(emptySeller);
+                      setSellerLogoFile(null);
+                      setSellerBrandIds([]);
+                    }}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+              <form onSubmit={saveSeller} className="form-grid">
                 <div>
                   <label className="form-label">Company Name *</label>
                   <input
@@ -751,7 +984,9 @@ export default function AdminPage() {
                   </div>
                 </div>
                 <div className="form-full">
-                  <button type="submit" className="btn btn-primary">Save Seller</button>
+                  <button type="submit" className="btn btn-primary">
+                    {editSellerId ? 'Update Seller' : 'Save Seller'}
+                  </button>
                 </div>
               </form>
             </div>
@@ -791,6 +1026,12 @@ export default function AdminPage() {
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button
+                            className="btn btn-outline btn-sm"
+                            onClick={() => startEditSeller(s)}
+                          >
+                            Edit
+                          </button>
                           {s.status !== 'approved' ? (
                             <button
                               className="btn btn-sm"
@@ -822,16 +1063,23 @@ export default function AdminPage() {
           </>
         )}
 
+        {/* CATALOG TAB */}
         {tab === 'catalog' && (
           <div className="form-grid">
+            {/* Categories */}
             <div className="panel">
-              <h3 style={{ marginBottom: 10 }}>Add Main Category</h3>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addSimple('categories', { name: newCat, slug: slugify(newCat), is_active: true }, () => setNewCat(''));
-                }}
-              >
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                <h3>{editCatId ? 'Edit Category' : 'Add Main Category'}</h3>
+                {editCatId && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => { setEditCatId(null); setNewCat(''); }}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+              <form onSubmit={saveCategory}>
                 <input
                   required
                   className="form-input"
@@ -839,31 +1087,44 @@ export default function AdminPage() {
                   value={newCat}
                   onChange={(e) => setNewCat(e.target.value)}
                 />
-                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Add</button>
+                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>
+                  {editCatId ? 'Update' : 'Add'}
+                </button>
               </form>
               <div style={{ marginTop: 12, fontSize: 13 }}>
-                {categories.map((c) => <div key={c.id}>• {c.name}</div>)}
+                {categories.map((c) => (
+                  <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span>• {c.name}</span>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => { setEditCatId(c.id); setNewCat(c.name); }}
+                    >
+                      Edit
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 
+            {/* Sub-categories */}
             <div className="panel">
-              <h3 style={{ marginBottom: 10 }}>Add Sub-category</h3>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addSimple(
-                    'subcategories',
-                    {
-                      category_id: Number(newSub.category_id),
-                      name: newSub.name,
-                      slug: slugify(newSub.name),
-                      image_url: newSub.image_url.trim() || null,
-                      is_active: true,
-                    },
-                    () => setNewSub({ category_id: '', name: '', image_url: '' })
-                  );
-                }}
-              >
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                <h3>{editSubId ? 'Edit Sub-category' : 'Add Sub-category'}</h3>
+                {editSubId && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setEditSubId(null);
+                      setNewSub({ category_id: '', name: '', image_url: '' });
+                      setSubImageFile(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+              <form onSubmit={saveSubcategory}>
                 <select
                   required
                   className="form-select"
@@ -881,23 +1142,69 @@ export default function AdminPage() {
                   value={newSub.name}
                   onChange={(e) => setNewSub({ ...newSub, name: e.target.value })}
                 />
+                <label className="form-label">Upload Image File</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="form-input"
+                  onChange={(e) => setSubImageFile(e.target.files?.[0] || null)}
+                />
+                <label className="form-label">OR Image URL</label>
                 <input
                   className="form-input"
-                  style={{ marginTop: 8 }}
-                  placeholder="Image URL (optional)"
+                  placeholder="https://..."
                   value={newSub.image_url}
                   onChange={(e) => setNewSub({ ...newSub, image_url: e.target.value })}
                 />
-                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Add</button>
+                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>
+                  {editSubId ? 'Update Sub-category' : 'Add Sub-category'}
+                </button>
               </form>
               <div style={{ marginTop: 12, fontSize: 13 }}>
-                {subcategories.map((sc) => <div key={sc.id}>• {sc.name} ({sc.categories?.name})</div>)}
+                {subcategories.map((sc) => (
+                  <div key={sc.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {sc.image_url && <img src={sc.image_url} alt={sc.name} style={{ height: 18, width: 18, objectFit: 'contain' }} />}
+                      {sc.name} ({sc.categories?.name})
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setEditSubId(sc.id);
+                        setSubImageFile(null);
+                        setNewSub({
+                          category_id: sc.category_id || '',
+                          name: sc.name || '',
+                          image_url: sc.image_url || '',
+                        });
+                      }}
+                    >
+                      Edit
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 
+            {/* Brands */}
             <div className="panel">
-              <h3 style={{ marginBottom: 10 }}>Add Brand (with Logo)</h3>
-              <form onSubmit={addBrand}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                <h3>{editBrandId ? 'Edit Brand' : 'Add Brand (with Logo)'}</h3>
+                {editBrandId && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setEditBrandId(null);
+                      setNewBrand({ name: '', logo_url: '' });
+                      setBrandLogoFile(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+              <form onSubmit={saveBrand}>
                 <input
                   required
                   className="form-input"
@@ -919,35 +1226,50 @@ export default function AdminPage() {
                   value={newBrand.logo_url}
                   onChange={(e) => setNewBrand({ ...newBrand, logo_url: e.target.value })}
                 />
-                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Add Brand</button>
+                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>
+                  {editBrandId ? 'Update Brand' : 'Add Brand'}
+                </button>
               </form>
               <div style={{ marginTop: 12, fontSize: 13 }}>
                 {brands.map((b) => (
-                  <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    {b.logo_url && <img src={b.logo_url} alt={b.name} style={{ height: 18, objectFit: 'contain' }} />}
-                    <span>• {b.name}</span>
+                  <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {b.logo_url && <img src={b.logo_url} alt={b.name} style={{ height: 18, objectFit: 'contain' }} />}
+                      {b.name}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setEditBrandId(b.id);
+                        setBrandLogoFile(null);
+                        setNewBrand({ name: b.name || '', logo_url: b.logo_url || '' });
+                      }}
+                    >
+                      Edit
+                    </button>
                   </div>
                 ))}
               </div>
             </div>
 
+            {/* Series */}
             <div className="panel">
-              <h3 style={{ marginBottom: 10 }}>Add Series</h3>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addSimple(
-                    'series',
-                    {
-                      brand_id: Number(newSeries.brand_id),
-                      subcategory_id: newSeries.subcategory_id ? Number(newSeries.subcategory_id) : null,
-                      name: newSeries.name,
-                      slug: slugify(`${brands.find((b) => String(b.id) === String(newSeries.brand_id))?.name || ''} ${newSeries.name}`),
-                    },
-                    () => setNewSeries({ brand_id: '', subcategory_id: '', name: '' })
-                  );
-                }}
-              >
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                <h3>{editSeriesId ? 'Edit Series' : 'Add Series'}</h3>
+                {editSeriesId && (
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setEditSeriesId(null);
+                      setNewSeries({ brand_id: '', subcategory_id: '', name: '' });
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+              <form onSubmit={saveSeries}>
                 <select
                   required
                   className="form-select"
@@ -974,15 +1296,36 @@ export default function AdminPage() {
                   value={newSeries.name}
                   onChange={(e) => setNewSeries({ ...newSeries, name: e.target.value })}
                 />
-                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Add</button>
+                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>
+                  {editSeriesId ? 'Update Series' : 'Add Series'}
+                </button>
               </form>
               <div style={{ marginTop: 12, fontSize: 13 }}>
-                {seriesList.map((s) => <div key={s.id}>• {s.brands?.name} — {s.name}</div>)}
+                {seriesList.map((s) => (
+                  <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span>• {s.brands?.name} — {s.name}</span>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setEditSeriesId(s.id);
+                        setNewSeries({
+                          brand_id: s.brand_id || '',
+                          subcategory_id: s.subcategory_id || '',
+                          name: s.name || '',
+                        });
+                      }}
+                    >
+                      Edit
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         )}
 
+        {/* ENQUIRIES TAB */}
         {tab === 'enquiries' && (
           <div className="panel table-wrap">
             <h2 style={{ fontSize: 18, marginBottom: 12 }}>Buyer Enquiries</h2>
@@ -1008,6 +1351,55 @@ export default function AdminPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* SITE SETTINGS TAB */}
+        {tab === 'settings' && (
+          <div className="panel" style={{ maxWidth: 640 }}>
+            <h2 style={{ fontSize: 18, marginBottom: 12 }}>Site Settings</h2>
+            <form onSubmit={saveSettings} className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
+              <div>
+                <label className="form-label">WhatsApp Number (country code ke saath, bina +)</label>
+                <input
+                  required
+                  className="form-input"
+                  value={settings.whatsapp_number}
+                  onChange={(e) => setSettings({ ...settings, whatsapp_number: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label">Contact Email</label>
+                <input
+                  required
+                  type="email"
+                  className="form-input"
+                  value={settings.contact_email}
+                  onChange={(e) => setSettings({ ...settings, contact_email: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label">Homepage Hero Title</label>
+                <input
+                  required
+                  className="form-input"
+                  value={settings.hero_title}
+                  onChange={(e) => setSettings({ ...settings, hero_title: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="form-label">Homepage Hero Subtitle</label>
+                <textarea
+                  rows={3}
+                  className="form-textarea"
+                  value={settings.hero_subtitle}
+                  onChange={(e) => setSettings({ ...settings, hero_subtitle: e.target.value })}
+                />
+              </div>
+              <div>
+                <button type="submit" className="btn btn-primary">Save Settings</button>
+              </div>
+            </form>
           </div>
         )}
       </main>
