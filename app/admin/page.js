@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { formatPriceRange, getSupabase, slugify } from '../../lib/supabase';
+import SpecsInput from '../../components/SpecsInput';
 
 const emptyProduct = {
   category_id: '',
@@ -21,6 +22,7 @@ const emptyProduct = {
   details: '',
   seo_title: '',
   seo_description: '',
+  specs: {},
 };
 
 const emptySeller = {
@@ -75,7 +77,12 @@ export default function AdminPage() {
   const [imageFile, setImageFile] = useState(null);
 
   const [newCat, setNewCat] = useState('');
-  const [newSub, setNewSub] = useState({ category_id: '', name: '', image_url: '' });
+  const [newSub, setNewSub] = useState({
+    category_id: '',
+    name: '',
+    image_url: '',
+    spec_fields: '',
+  });
   const [subImageFile, setSubImageFile] = useState(null);
   const [newBrand, setNewBrand] = useState({ name: '', logo_url: '' });
   const [brandLogoFile, setBrandLogoFile] = useState(null);
@@ -196,6 +203,7 @@ export default function AdminPage() {
       details: p.details || '',
       seo_title: p.seo_title || '',
       seo_description: p.seo_description || '',
+      specs: p.specs || {},
     });
     setMsg({ type: '', text: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -238,6 +246,7 @@ export default function AdminPage() {
       details: pForm.details.trim() || null,
       seo_title: pForm.seo_title.trim() || null,
       seo_description: pForm.seo_description.trim() || null,
+      specs: pForm.specs || {},
     };
 
     const { error } = editProductId
@@ -403,6 +412,7 @@ export default function AdminPage() {
       name: newSub.name.trim(),
       slug: slugify(newSub.name),
       image_url: imgUrl,
+      spec_fields: newSub.spec_fields.trim() || null,
       is_active: true,
     };
 
@@ -414,7 +424,7 @@ export default function AdminPage() {
     else {
       setMsg({ type: 'ok', text: editSubId ? 'Sub-category updated.' : 'Sub-category added.' });
       setEditSubId(null);
-      setNewSub({ category_id: '', name: '', image_url: '' });
+      setNewSub({ category_id: '', name: '', image_url: '', spec_fields: '' });
       setSubImageFile(null);
       loadAll();
     }
@@ -648,6 +658,11 @@ export default function AdminPage() {
                     ))}
                   </select>
                 </div>
+                <SpecsInput
+                  fieldsText={subcategories.find((sc) => String(sc.id) === String(pForm.subcategory_id))?.spec_fields}
+                  specs={pForm.specs}
+                  onChange={(nextSpecs) => setPForm({ ...pForm, specs: nextSpecs })}
+                />
                 <div>
                   <label className="form-label">Brand *</label>
                   <select
@@ -1116,7 +1131,7 @@ export default function AdminPage() {
                     className="btn btn-outline btn-sm"
                     onClick={() => {
                       setEditSubId(null);
-                      setNewSub({ category_id: '', name: '', image_url: '' });
+                      setNewSub({ category_id: '', name: '', image_url: '', spec_fields: '' });
                       setSubImageFile(null);
                     }}
                   >
@@ -1156,6 +1171,13 @@ export default function AdminPage() {
                   value={newSub.image_url}
                   onChange={(e) => setNewSub({ ...newSub, image_url: e.target.value })}
                 />
+                <label className="form-label">Spec Fields (comma separated)</label>
+                <input
+                  className="form-input"
+                  placeholder="e.g. Digital Inputs, Digital Outputs, Communication"
+                  value={newSub.spec_fields}
+                  onChange={(e) => setNewSub({ ...newSub, spec_fields: e.target.value })}
+                />
                 <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>
                   {editSubId ? 'Update Sub-category' : 'Add Sub-category'}
                 </button>
@@ -1177,6 +1199,7 @@ export default function AdminPage() {
                           category_id: sc.category_id || '',
                           name: sc.name || '',
                           image_url: sc.image_url || '',
+                          spec_fields: sc.spec_fields || '',
                         });
                       }}
                     >
