@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import {
   CONTACT_EMAIL,
+  WHATSAPP_NUMBER,
   buildWhatsAppLink,
   formatPriceRange,
   getSupabase,
 } from '../../../lib/supabase';
+import BrandSellers from '../../../components/BrandSellers';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +18,19 @@ async function fetchProduct(slug) {
     .eq('slug', slug)
     .single();
   return data;
+}
+
+async function fetchSettings() {
+  const supabase = getSupabase();
+  const { data } = await supabase
+    .from('site_settings')
+    .select('whatsapp_number, contact_email')
+    .eq('id', 1)
+    .maybeSingle();
+  return {
+    whatsapp_number: (data?.whatsapp_number || WHATSAPP_NUMBER || '').replace(/\D/g, ''),
+    contact_email: data?.contact_email || CONTACT_EMAIL,
+  };
 }
 
 export async function generateMetadata({ params }) {
@@ -35,7 +50,10 @@ export async function generateMetadata({ params }) {
 }
 
 export default async function ProductDetail({ params }) {
-  const product = await fetchProduct(params.slug);
+  const [product, settings] = await Promise.all([
+    fetchProduct(params.slug),
+    fetchSettings(),
+  ]);
 
   if (!product) {
     return (
@@ -51,6 +69,12 @@ export default async function ProductDetail({ params }) {
   }
 
   const seriesName = product.series_ref?.name || product.series || '—';
+  const contactEmail = settings.contact_email;
+  const waNumber = settings.whatsapp_number;
+  const waText = encodeURIComponent(
+    `Hi, I need a quote for:\nBrand: ${product.brands?.name || '—'}\nModel: ${product.model_no}\nPower: ${product.power_kw || '—'}`
+  );
+  const waHref = waNumber ? `https://wa.me/${waNumber}?text=${waText}` : buildWhatsAppLink(product);
 
   return (
     <>
@@ -63,14 +87,24 @@ export default async function ProductDetail({ params }) {
             <Link href="/" className="nav-btn">
               ← Back to Catalog
             </Link>
-            <a href={`mailto:${CONTACT_EMAIL}`} className="nav-btn">
-              {CONTACT_EMAIL}
+            <Link href="/sellers" className="nav-btn">
+              Find Sellers
+            </Link>
+            <a href={`mailto:${contactEmail}`} className="nav-btn">
+              {contactEmail}
             </a>
           </div>
         </div>
       </header>
 
       <main className="container">
+        <nav style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>
+          <Link href="/" style={{ color: '#2563eb' }}>Home</Link>
+          {product.subcategories?.name && <> / <span>{product.subcategories.name}</span></>}
+          {product.brands?.name && <> / <span>{product.brands.name}</span></>}
+          <> / <strong style={{ color: '#0f172a' }}>{product.model_no}</strong></>
+        </nav>
+
         <div className="detail-card">
           <div>
             {product.image_url ? (
@@ -135,7 +169,7 @@ export default async function ProductDetail({ params }) {
             )}
 
             {product.details && (
-              <div style={{ marginBottom: 18 }}>
+              <div style={{ marginBottom: 18, marginTop: 14 }}>
                 <h3 style={{ fontSize: 15, marginBottom: 6 }}>Technical Details</h3>
                 <p style={{ whiteSpace: 'pre-line', fontSize: 14, color: '#334155' }}>
                   {product.details}
@@ -145,7 +179,7 @@ export default async function ProductDetail({ params }) {
 
             <div className="btn-row" style={{ flexWrap: 'wrap' }}>
               <a
-                href={buildWhatsAppLink(product)}
+                href={waHref}
                 target="_blank"
                 rel="noreferrer"
                 className="btn"
@@ -154,7 +188,7 @@ export default async function ProductDetail({ params }) {
                 Get Quote on WhatsApp
               </a>
               <a
-                href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Quote for ${product.brands?.name || ''} ${product.model_no}`)}`}
+                href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Quote for ${product.brands?.name || ''} ${product.model_no}`)}`}
                 className="btn btn-primary"
                 style={{ flex: 1 }}
               >
@@ -163,6 +197,12 @@ export default async function ProductDetail({ params }) {
             </div>
           </div>
         </div>
+
+        <BrandSellers
+          brandId={product.brand_id}
+          brandName={product.brands?.name}
+          productModel={product.model_no}
+        />
       </main>
     </>
   );
