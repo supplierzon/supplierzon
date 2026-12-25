@@ -23,6 +23,19 @@ const emptyProduct = {
   seo_description: '',
 };
 
+const emptySeller = {
+  company_name: '',
+  logo_url: '',
+  gst_no: '',
+  address: '',
+  city: '',
+  state: '',
+  pincode: '',
+  phone: '',
+  email: '',
+  status: 'approved',
+};
+
 export default function AdminPage() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -37,15 +50,22 @@ export default function AdminPage() {
   const [brands, setBrands] = useState([]);
   const [seriesList, setSeriesList] = useState([]);
   const [products, setProducts] = useState([]);
+  const [sellers, setSellers] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
 
   // Forms
   const [pForm, setPForm] = useState(emptyProduct);
   const [imageFile, setImageFile] = useState(null);
+
   const [newCat, setNewCat] = useState('');
-  const [newSub, setNewSub] = useState({ category_id: '', name: '' });
-  const [newBrand, setNewBrand] = useState('');
+  const [newSub, setNewSub] = useState({ category_id: '', name: '', image_url: '' });
+  const [newBrand, setNewBrand] = useState({ name: '', logo_url: '' });
+  const [brandLogoFile, setBrandLogoFile] = useState(null);
   const [newSeries, setNewSeries] = useState({ brand_id: '', subcategory_id: '', name: '' });
+
+  const [sForm, setSForm] = useState(emptySeller);
+  const [sellerLogoFile, setSellerLogoFile] = useState(null);
+  const [sellerBrandIds, setSellerBrandIds] = useState([]);
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -79,7 +99,7 @@ export default function AdminPage() {
 
   async function loadAll() {
     const supabase = getSupabase();
-    const [cRes, scRes, bRes, sRes, pRes, eRes] = await Promise.all([
+    const [cRes, scRes, bRes, sRes, pRes, selRes, eRes] = await Promise.all([
       supabase.from('categories').select('*').order('name'),
       supabase.from('subcategories').select('*, categories(name)').order('name'),
       supabase.from('brands').select('*').order('name'),
@@ -88,6 +108,10 @@ export default function AdminPage() {
         .from('products')
         .select('*, brands(name), subcategories(name), series_ref:series(name)')
         .order('id', { ascending: false }),
+      supabase
+        .from('sellers')
+        .select('*, seller_brands(brand_id, brands(name))')
+        .order('id', { ascending: false }),
       supabase.from('enquiries').select('*, products(model_no)').order('id', { ascending: false }),
     ]);
     setCategories(cRes.data || []);
@@ -95,7 +119,20 @@ export default function AdminPage() {
     setBrands(bRes.data || []);
     setSeriesList(sRes.data || []);
     setProducts(pRes.data || []);
+    setSellers(selRes.data || []);
     setEnquiries(eRes.data || []);
+  }
+
+  async function uploadImage(file, prefix) {
+    const supabase = getSupabase();
+    const ext = file.name.split('.').pop();
+    const filePath = `${prefix}-${Date.now()}.${ext}`;
+    const { error: upErr } = await supabase.storage
+      .from('product-images')
+      .upload(filePath, file);
+    if (upErr) throw upErr;
+    const { data: pub } = supabase.storage.from('product-images').getPublicUrl(filePath);
+    return pub.publicUrl;
   }
 
   async function handleLogin(e) {
@@ -118,17 +155,12 @@ export default function AdminPage() {
     let finalImageUrl = pForm.image_url.trim() || null;
 
     if (imageFile) {
-      const ext = imageFile.name.split('.').pop();
-      const filePath = `${Date.now()}-${slugify(pForm.model_no)}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from('product-images')
-        .upload(filePath, imageFile);
-      if (upErr) {
+      try {
+        finalImageUrl = await uploadImage(imageFile, `prod-${slugify(pForm.model_no)}`);
+      } catch (upErr) {
         setMsg({ type: 'err', text: `Image upload failed: ${upErr.message}` });
         return;
       }
-      const { data: pub } = supabase.storage.from('product-images').getPublicUrl(filePath);
-      finalImageUrl = pub.publicUrl;
     }
 
     const brandName = brands.find((b) => String(b.id) === String(pForm.brand_id))?.name || '';
@@ -162,6 +194,105 @@ export default function AdminPage() {
       setMsg({ type: 'ok', text: `Product "${payload.model_no}" added successfully.` });
       setPForm(emptyProduct);
       setImageFile(null);
+      loadAll();
+    }
+  }
+
+  async function addBrand(e) {
+    e.preventDefault();
+    setMsg({ type: '', text: '' });
+    const supabase = getSupabase();
+    let logoUrl = newBrand.logo_url.trim() || null;
+
+    if (brandLogoFile) {
+      try {
+        logoUrl = await uploadImage(brandLogoFile, `brand-${slugify(newBrand.name)}`);
+      } catch (err) {
+        setMsg({ type: 'err', text: `Logo upload failed: ${err.message}` });
+        return;
+      }
+    }
+
+    const { error } = await supabase.from('brands').insert([
+      {
+        name: newBrand.name.trim(),
+        slug: slugify(newBrand.name),
+        logo_url: logoUrl,
+      },
+    ]);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else {
+      setMsg({ type: 'ok', text: `Brand "${newBrand.name}" saved.` });
+      setNewBrand({ name: '', logo_url: '' });
+      setBrandLogoFile(null);
+      loadAll();
+    }
+  }
+
+  async function addSellerManual(e) {
+    e.preventDefault();
+    setMsg({ type: '', text: '' });
+    if (sellerBrandIds.length === 0) {
+      setMsg({ type: 'err', text: 'Select at least one brand for this seller.' });
+      return;
+    }
+
+    const supabase = getSupabase();
+    let logoUrl = sForm.logo_url.trim() || null;
+
+    if (sellerLogoFile) {
+      try {
+        logoUrl = await uploadImage(sellerLogoFile, `seller-${slugify(sForm.company_name)}`);
+      } catch (err) {
+        setMsg({ type: 'err', text: `Seller logo upload failed: ${err.message}` });
+        return;
+      }
+    }
+
+    const { data: inserted, error } = await supabase
+      .from('sellers')
+      .insert([
+        {
+          company_name: sForm.company_name.trim(),
+          logo_url: logoUrl,
+          gst_no: sForm.gst_no.trim() || null,
+          address: sForm.address.trim() || null,
+          city: sForm.city.trim(),
+          state: sForm.state.trim(),
+          pincode: sForm.pincode.trim() || null,
+          phone: sForm.phone.trim(),
+          email: sForm.email.trim() || null,
+          status: sForm.status,
+        },
+      ])
+      .select('id')
+      .single();
+
+    if (error) {
+      setMsg({ type: 'err', text: error.message });
+      return;
+    }
+
+    const links = sellerBrandIds.map((bid) => ({ seller_id: inserted.id, brand_id: bid }));
+    const { error: linkErr } = await supabase.from('seller_brands').insert(links);
+    if (linkErr) {
+      setMsg({ type: 'err', text: `Seller saved, but brand link failed: ${linkErr.message}` });
+    } else {
+      setMsg({ type: 'ok', text: `Seller "${sForm.company_name}" added successfully.` });
+    }
+
+    setSForm(emptySeller);
+    setSellerLogoFile(null);
+    setSellerBrandIds([]);
+    loadAll();
+  }
+
+  async function updateSellerStatus(id, status) {
+    const supabase = getSupabase();
+    const { error } = await supabase.from('sellers').update({ status }).eq('id', id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else {
+      setMsg({ type: 'ok', text: `Seller status updated to "${status}".` });
       loadAll();
     }
   }
@@ -226,6 +357,8 @@ export default function AdminPage() {
     );
   }
 
+  const pendingCount = sellers.filter((s) => s.status === 'pending').length;
+
   return (
     <>
       <header className="header">
@@ -234,9 +367,8 @@ export default function AdminPage() {
             Supplier<span>Zon</span> Admin
           </Link>
           <div className="nav-links">
-            <Link href="/" className="nav-btn">
-              View Website
-            </Link>
+            <Link href="/" className="nav-btn">View Website</Link>
+            <Link href="/sellers" className="nav-btn">Sellers Page</Link>
             <button onClick={handleLogout} className="nav-btn" style={{ cursor: 'pointer' }}>
               Logout
             </button>
@@ -246,18 +378,30 @@ export default function AdminPage() {
 
       <main className="container">
         <div className="admin-tabs">
-          {['products', 'catalog', 'enquiries'].map((t) => (
-            <button
-              key={t}
-              className={`pill ${tab === t ? 'active' : ''}`}
-              onClick={() => {
-                setTab(t);
-                setMsg({ type: '', text: '' });
-              }}
-            >
-              {t === 'products' ? `Products (${products.length})` : t === 'catalog' ? 'Categories / Brands / Series' : `Enquiries (${enquiries.length})`}
-            </button>
-          ))}
+          <button
+            className={`pill ${tab === 'products' ? 'active' : ''}`}
+            onClick={() => { setTab('products'); setMsg({ type: '', text: '' }); }}
+          >
+            Products ({products.length})
+          </button>
+          <button
+            className={`pill ${tab === 'sellers' ? 'active' : ''}`}
+            onClick={() => { setTab('sellers'); setMsg({ type: '', text: '' }); }}
+          >
+            Sellers ({sellers.length}){pendingCount > 0 ? ` • ${pendingCount} Pending` : ''}
+          </button>
+          <button
+            className={`pill ${tab === 'catalog' ? 'active' : ''}`}
+            onClick={() => { setTab('catalog'); setMsg({ type: '', text: '' }); }}
+          >
+            Categories / Brands / Series
+          </button>
+          <button
+            className={`pill ${tab === 'enquiries' ? 'active' : ''}`}
+            onClick={() => { setTab('enquiries'); setMsg({ type: '', text: '' }); }}
+          >
+            Enquiries ({enquiries.length})
+          </button>
         </div>
 
         {msg.text && (
@@ -337,7 +481,7 @@ export default function AdminPage() {
                   />
                 </div>
                 <div>
-                  <label className="form-label">URL Slug (optional, auto-generated)</label>
+                  <label className="form-label">URL Slug (optional)</label>
                   <input
                     className="form-input"
                     placeholder="delta-vfd015el43a"
@@ -376,7 +520,6 @@ export default function AdminPage() {
                   <input
                     type="number"
                     className="form-input"
-                    placeholder="e.g. 12500"
                     value={pForm.price_min}
                     onChange={(e) => setPForm({ ...pForm, price_min: e.target.value })}
                   />
@@ -386,7 +529,6 @@ export default function AdminPage() {
                   <input
                     type="number"
                     className="form-input"
-                    placeholder="e.g. 15000"
                     value={pForm.price_max}
                     onChange={(e) => setPForm({ ...pForm, price_max: e.target.value })}
                   />
@@ -431,7 +573,6 @@ export default function AdminPage() {
                   <label className="form-label">SEO Title</label>
                   <input
                     className="form-input"
-                    placeholder="Delta VFD015EL43A 1.5kW Price & Specs"
                     value={pForm.seo_title}
                     onChange={(e) => setPForm({ ...pForm, seo_title: e.target.value })}
                   />
@@ -440,15 +581,12 @@ export default function AdminPage() {
                   <label className="form-label">SEO Meta Description</label>
                   <input
                     className="form-input"
-                    placeholder="Buy genuine Delta VFD015EL43A..."
                     value={pForm.seo_description}
                     onChange={(e) => setPForm({ ...pForm, seo_description: e.target.value })}
                   />
                 </div>
                 <div className="form-full">
-                  <button type="submit" className="btn btn-primary">
-                    Save Product
-                  </button>
+                  <button type="submit" className="btn btn-primary">Save Product</button>
                 </div>
               </form>
             </div>
@@ -475,12 +613,206 @@ export default function AdminPage() {
                       <td>{p.series_ref?.name || p.series || '—'}</td>
                       <td>{formatPriceRange(p.price_min, p.price_max)}</td>
                       <td>
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => deleteRow('products', p.id)}
-                        >
+                        <button className="btn btn-danger btn-sm" onClick={() => deleteRow('products', p.id)}>
                           Delete
                         </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {tab === 'sellers' && (
+          <>
+            <div className="panel">
+              <h2 style={{ fontSize: 18, marginBottom: 12 }}>Add Seller Manually</h2>
+              <form onSubmit={addSellerManual} className="form-grid">
+                <div>
+                  <label className="form-label">Company Name *</label>
+                  <input
+                    required
+                    className="form-input"
+                    value={sForm.company_name}
+                    onChange={(e) => setSForm({ ...sForm, company_name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">GST Number</label>
+                  <input
+                    className="form-input"
+                    value={sForm.gst_no}
+                    onChange={(e) => setSForm({ ...sForm, gst_no: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Phone / WhatsApp *</label>
+                  <input
+                    required
+                    className="form-input"
+                    value={sForm.phone}
+                    onChange={(e) => setSForm({ ...sForm, phone: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Email</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    value={sForm.email}
+                    onChange={(e) => setSForm({ ...sForm, email: e.target.value })}
+                  />
+                </div>
+                <div className="form-full">
+                  <label className="form-label">Address</label>
+                  <input
+                    className="form-input"
+                    value={sForm.address}
+                    onChange={(e) => setSForm({ ...sForm, address: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">City *</label>
+                  <input
+                    required
+                    className="form-input"
+                    value={sForm.city}
+                    onChange={(e) => setSForm({ ...sForm, city: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">State *</label>
+                  <input
+                    required
+                    className="form-input"
+                    value={sForm.state}
+                    onChange={(e) => setSForm({ ...sForm, state: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Pincode</label>
+                  <input
+                    className="form-input"
+                    value={sForm.pincode}
+                    onChange={(e) => setSForm({ ...sForm, pincode: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Status</label>
+                  <select
+                    className="form-select"
+                    value={sForm.status}
+                    onChange={(e) => setSForm({ ...sForm, status: e.target.value })}
+                  >
+                    <option value="approved">Approved (Live)</option>
+                    <option value="pending">Pending</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label">Upload Logo (File)</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="form-input"
+                    onChange={(e) => setSellerLogoFile(e.target.files?.[0] || null)}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">OR Logo URL</label>
+                  <input
+                    className="form-input"
+                    placeholder="https://..."
+                    value={sForm.logo_url}
+                    onChange={(e) => setSForm({ ...sForm, logo_url: e.target.value })}
+                  />
+                </div>
+                <div className="form-full">
+                  <label className="form-label">Brands This Seller Deals In *</label>
+                  <div className="pills" style={{ marginTop: 6 }}>
+                    {brands.map((b) => {
+                      const active = sellerBrandIds.includes(b.id);
+                      return (
+                        <button
+                          type="button"
+                          key={b.id}
+                          className={`pill ${active ? 'active' : ''}`}
+                          onClick={() =>
+                            setSellerBrandIds((prev) =>
+                              prev.includes(b.id) ? prev.filter((x) => x !== b.id) : [...prev, b.id]
+                            )
+                          }
+                        >
+                          {active ? '✓ ' : ''}{b.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="form-full">
+                  <button type="submit" className="btn btn-primary">Save Seller</button>
+                </div>
+              </form>
+            </div>
+
+            <div className="panel table-wrap">
+              <h2 style={{ fontSize: 18, marginBottom: 12 }}>All Sellers & Approvals</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Company</th>
+                    <th>Location</th>
+                    <th>Brands</th>
+                    <th>Phone / GST</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sellers.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <strong>{s.company_name}</strong>
+                        {s.email && <div style={{ fontSize: 12, color: '#64748b' }}>{s.email}</div>}
+                      </td>
+                      <td>{s.city}, {s.state}</td>
+                      <td>
+                        {(s.seller_brands || []).map((sb) => sb.brands?.name).filter(Boolean).join(', ') || '—'}
+                      </td>
+                      <td>
+                        {s.phone}
+                        {s.gst_no && <div style={{ fontSize: 12, color: '#64748b' }}>GST: {s.gst_no}</div>}
+                      </td>
+                      <td>
+                        <span className={`badge ${s.status === 'approved' ? '' : 'badge-sub'}`}>
+                          {s.status}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {s.status !== 'approved' ? (
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => updateSellerStatus(s.id, 'approved')}
+                            >
+                              Approve
+                            </button>
+                          ) : (
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => updateSellerStatus(s.id, 'pending')}
+                            >
+                              Hide
+                            </button>
+                          )}
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => deleteRow('sellers', s.id)}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -521,8 +853,14 @@ export default function AdminPage() {
                   e.preventDefault();
                   addSimple(
                     'subcategories',
-                    { category_id: Number(newSub.category_id), name: newSub.name, slug: slugify(newSub.name), is_active: true },
-                    () => setNewSub({ category_id: '', name: '' })
+                    {
+                      category_id: Number(newSub.category_id),
+                      name: newSub.name,
+                      slug: slugify(newSub.name),
+                      image_url: newSub.image_url.trim() || null,
+                      is_active: true,
+                    },
+                    () => setNewSub({ category_id: '', name: '', image_url: '' })
                   );
                 }}
               >
@@ -543,6 +881,13 @@ export default function AdminPage() {
                   value={newSub.name}
                   onChange={(e) => setNewSub({ ...newSub, name: e.target.value })}
                 />
+                <input
+                  className="form-input"
+                  style={{ marginTop: 8 }}
+                  placeholder="Image URL (optional)"
+                  value={newSub.image_url}
+                  onChange={(e) => setNewSub({ ...newSub, image_url: e.target.value })}
+                />
                 <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Add</button>
               </form>
               <div style={{ marginTop: 12, fontSize: 13 }}>
@@ -551,24 +896,38 @@ export default function AdminPage() {
             </div>
 
             <div className="panel">
-              <h3 style={{ marginBottom: 10 }}>Add Brand</h3>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addSimple('brands', { name: newBrand, slug: slugify(newBrand) }, () => setNewBrand(''));
-                }}
-              >
+              <h3 style={{ marginBottom: 10 }}>Add Brand (with Logo)</h3>
+              <form onSubmit={addBrand}>
                 <input
                   required
                   className="form-input"
                   placeholder="e.g. Siemens"
-                  value={newBrand}
-                  onChange={(e) => setNewBrand(e.target.value)}
+                  value={newBrand.name}
+                  onChange={(e) => setNewBrand({ ...newBrand, name: e.target.value })}
                 />
-                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Add</button>
+                <label className="form-label">Upload Logo File</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="form-input"
+                  onChange={(e) => setBrandLogoFile(e.target.files?.[0] || null)}
+                />
+                <label className="form-label">OR Logo URL</label>
+                <input
+                  className="form-input"
+                  placeholder="https://..."
+                  value={newBrand.logo_url}
+                  onChange={(e) => setNewBrand({ ...newBrand, logo_url: e.target.value })}
+                />
+                <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }}>Add Brand</button>
               </form>
               <div style={{ marginTop: 12, fontSize: 13 }}>
-                {brands.map((b) => <div key={b.id}>• {b.name}</div>)}
+                {brands.map((b) => (
+                  <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    {b.logo_url && <img src={b.logo_url} alt={b.name} style={{ height: 18, objectFit: 'contain' }} />}
+                    <span>• {b.name}</span>
+                  </div>
+                ))}
               </div>
             </div>
 
