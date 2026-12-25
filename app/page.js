@@ -1,18 +1,26 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import Link from 'next/link';
+import {
+  CONTACT_EMAIL,
+  WHATSAPP_NUMBER,
+  buildWhatsAppLink,
+  formatPriceRange,
+  getSupabase,
+} from '../lib/supabase';
 
 export default function Home() {
   const [products, setProducts] = useState([]);
+  const [subcategories, setSubcategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
   // Filters
   const [search, setSearch] = useState('');
+  const [subFilter, setSubFilter] = useState('All');
   const [brandFilter, setBrandFilter] = useState('All');
-  const [powerFilter, setPowerFilter] = useState('All');
-  const [phaseFilter, setPhaseFilter] = useState('All');
+  const [seriesFilter, setSeriesFilter] = useState('All');
 
   // Enquiry modal
   const [selected, setSelected] = useState(null);
@@ -20,30 +28,27 @@ export default function Home() {
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState({ type: '', text: '' });
 
-  function getSupabase() {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !key) {
-      throw new Error('Supabase keys missing in Vercel Environment Variables.');
-    }
-    return createClient(url, key);
-  }
-
   useEffect(() => {
-    async function loadProducts() {
+    async function loadData() {
       setLoading(true);
       setLoadError('');
       try {
         const supabase = getSupabase();
-        const { data, error } = await supabase
-          .from('products')
-          .select('*, brands(name), categories(name)')
-          .order('id', { ascending: true });
+        const [prodRes, subRes] = await Promise.all([
+          supabase
+            .from('products')
+            .select('*, brands(name), categories(name), subcategories(name), series_ref:series(name)')
+            .order('id', { ascending: false }),
+          supabase.from('subcategories').select('*').order('name', { ascending: true }),
+        ]);
 
-        if (error) {
-          setLoadError(`Database error: ${error.message}`);
+        if (prodRes.error) {
+          setLoadError(`Database error: ${prodRes.error.message}`);
         } else {
-          setProducts(data || []);
+          setProducts(prodRes.data || []);
+        }
+        if (!subRes.error) {
+          setSubcategories(subRes.data || []);
         }
       } catch (err) {
         setLoadError(err.message || 'Could not connect to database.');
@@ -51,45 +56,47 @@ export default function Home() {
         setLoading(false);
       }
     }
-    loadProducts();
+    loadData();
   }, []);
 
   const brands = useMemo(() => {
-    const set = new Set(products.map((p) => p.brands?.name).filter(Boolean));
-    return ['All', ...Array.from(set)];
+    const s = new Set(products.map((p) => p.brands?.name).filter(Boolean));
+    return ['All', ...Array.from(s)];
   }, [products]);
 
-  const powers = useMemo(() => {
-    const set = new Set(products.map((p) => p.power_kw).filter(Boolean));
-    return ['All', ...Array.from(set)];
-  }, [products]);
-
-  const phases = useMemo(() => {
-    const set = new Set(products.map((p) => p.phase).filter(Boolean));
-    return ['All', ...Array.from(set)];
-  }, [products]);
+  const seriesList = useMemo(() => {
+    const list = products
+      .filter((p) => brandFilter === 'All' || p.brands?.name === brandFilter)
+      .map((p) => p.series_ref?.name || p.series)
+      .filter(Boolean);
+    return ['All', ...Array.from(new Set(list))];
+  }, [products, brandFilter]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
+      const seriesName = p.series_ref?.name || p.series || '';
+      const subName = p.subcategories?.name || '';
       const matchSearch =
         !q ||
         (p.model_no || '').toLowerCase().includes(q) ||
-        (p.series || '').toLowerCase().includes(q) ||
+        seriesName.toLowerCase().includes(q) ||
         (p.brands?.name || '').toLowerCase().includes(q) ||
+        subName.toLowerCase().includes(q) ||
         (p.power_kw || '').toLowerCase().includes(q);
+      const matchSub = subFilter === 'All' || subName === subFilter;
       const matchBrand = brandFilter === 'All' || p.brands?.name === brandFilter;
-      const matchPower = powerFilter === 'All' || p.power_kw === powerFilter;
-      const matchPhase = phaseFilter === 'All' || p.phase === phaseFilter;
-      return matchSearch && matchBrand && matchPower && matchPhase;
+      const matchSeries = seriesFilter === 'All' || seriesName === seriesFilter;
+      return matchSearch && matchSub && matchBrand && matchSeries;
     });
-  }, [products, search, brandFilter, powerFilter, phaseFilter]);
+  }, [products, search, subFilter, brandFilter, seriesFilter]);
 
-  function resetFilters() {
-    setSearch('');
-    setBrandFilter('All');
-    setPowerFilter('All');
-    setPhaseFilter('All');
+  function openEnquiry(product) {
+    const seriesName = product.series_ref?.name || product.series || '';
+    const autoMsg = `Quote required for:\nBrand: ${product.brands?.name || '—'}\nCategory: ${product.subcategories?.name || product.categories?.name || 'Industrial Automation'}\nSeries: ${seriesName || '—'}\nModel: ${product.model_no}\nPower: ${product.power_kw || '—'}\nQuantity: `;
+    setSelected(product);
+    setForm({ name: '', phone: '', city: '', message: autoMsg });
+    setStatus({ type: '', text: '' });
   }
 
   async function submitEnquiry(e) {
@@ -112,9 +119,8 @@ export default function Home() {
       } else {
         setStatus({
           type: 'ok',
-          text: 'Enquiry saved! Our verified authorized supplier will contact you on WhatsApp shortly.',
+          text: 'Enquiry saved! Our authorized supplier team will contact you shortly.',
         });
-        setForm({ name: '', phone: '', city: '', message: '' });
       }
     } catch (err) {
       setStatus({ type: 'err', text: err.message || 'Submission failed.' });
@@ -127,49 +133,109 @@ export default function Home() {
     <>
       <header className="header">
         <div className="header-inner">
-          <div className="logo">
+          <Link href="/" className="logo">
             Supplier<span>Zon</span>
+          </Link>
+          <div className="nav-links">
+            <a href={`mailto:${CONTACT_EMAIL}`} className="nav-btn">
+              {CONTACT_EMAIL}
+            </a>
+            <a
+              href={buildWhatsAppLink(null)}
+              target="_blank"
+              rel="noreferrer"
+              className="nav-btn nav-btn-wa"
+            >
+              WhatsApp Quote
+            </a>
+            <Link href="/admin" className="nav-btn">
+              Admin
+            </Link>
           </div>
-          <div className="header-tag">B2B Industrial Marketplace</div>
         </div>
       </header>
 
       <main className="container">
         <section className="hero">
-          <h1>Variable Frequency Drives (VFD)</h1>
-          <p>
-            Compare technical specifications and send direct quote enquiries to verified authorized dealers across India.
-          </p>
+          <div>
+            <h1>Industrial Automation Marketplace</h1>
+            <p>
+              Browse VFDs, PLCs, HMIs, SMPS, and Relays from Delta Electronics, Schneider Electric, and more. Compare specs and request direct quotes from verified dealers.
+            </p>
+          </div>
+          <div className="hero-ctas">
+            <a
+              href={buildWhatsAppLink(null)}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-sm"
+            >
+              WhatsApp: +{WHATSAPP_NUMBER}
+            </a>
+            <a href={`mailto:${CONTACT_EMAIL}`} className="btn btn-outline btn-sm">
+              Email Us
+            </a>
+          </div>
         </section>
+
+        {subcategories.length > 0 && (
+          <div className="pills">
+            <button
+              className={`pill ${subFilter === 'All' ? 'active' : ''}`}
+              onClick={() => setSubFilter('All')}
+            >
+              All Products
+            </button>
+            {subcategories.map((sub) => (
+              <button
+                key={sub.id}
+                className={`pill ${subFilter === sub.name ? 'active' : ''}`}
+                onClick={() => setSubFilter(sub.name)}
+              >
+                {sub.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         <section className="filters">
           <input
             type="text"
-            placeholder="Search by model, series, brand, or kW..."
+            placeholder="Search model, series, brand, or kW..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
+          <select
+            value={brandFilter}
+            onChange={(e) => {
+              setBrandFilter(e.target.value);
+              setSeriesFilter('All');
+            }}
+          >
             {brands.map((b) => (
               <option key={b} value={b}>
                 {b === 'All' ? 'All Brands' : b}
               </option>
             ))}
           </select>
-          <select value={powerFilter} onChange={(e) => setPowerFilter(e.target.value)}>
-            {powers.map((pw) => (
-              <option key={pw} value={pw}>
-                {pw === 'All' ? 'All Power (kW)' : pw}
+          <select value={seriesFilter} onChange={(e) => setSeriesFilter(e.target.value)}>
+            {seriesList.map((s) => (
+              <option key={s} value={s}>
+                {s === 'All' ? 'All Series' : s}
               </option>
             ))}
           </select>
-          <select value={phaseFilter} onChange={(e) => setPhaseFilter(e.target.value)}>
-            {phases.map((ph) => (
-              <option key={ph} value={ph}>
-                {ph === 'All' ? 'All Phases' : ph}
-              </option>
-            ))}
-          </select>
+          <button
+            className="btn btn-outline"
+            onClick={() => {
+              setSearch('');
+              setSubFilter('All');
+              setBrandFilter('All');
+              setSeriesFilter('All');
+            }}
+          >
+            Reset Filters
+          </button>
         </section>
 
         {!loading && !loadError && (
@@ -177,79 +243,98 @@ export default function Home() {
             <span>
               Showing <strong>{filteredProducts.length}</strong> of {products.length} products
             </span>
-            {(search || brandFilter !== 'All' || powerFilter !== 'All' || phaseFilter !== 'All') && (
-              <button className="reset-link" onClick={resetFilters}>
-                Clear filters
-              </button>
-            )}
           </div>
         )}
 
         {loadError && <div className="error-box">{loadError}</div>}
 
         {loading ? (
-          <div className="info-box">Loading products from SupplierZon catalog...</div>
+          <div className="info-box">Loading catalog...</div>
         ) : !loadError && filteredProducts.length === 0 ? (
           <div className="info-box">
-            {products.length === 0
-              ? 'No products found in the database. Check Supabase products table and RLS read policy.'
-              : 'No products match your search or filters.'}
+            No products found matching your filters. Add products from the <strong>Admin Panel</strong>.
           </div>
         ) : (
           <div className="grid">
-            {filteredProducts.map((p) => (
-              <div key={p.id} className="card">
-                <div>
-                  <div className="card-top">
-                    <span className="badge">{p.brands?.name || 'Brand'}</span>
-                    <span className="verified">Verified Dealers</span>
-                  </div>
-                  <h3>{p.model_no}</h3>
-                  <div className="specs">
-                    <div className="spec-row">
-                      <span className="spec-label">Category</span>
-                      <span className="spec-val">{p.categories?.name || 'VFD'}</span>
+            {filteredProducts.map((p) => {
+              const seriesName = p.series_ref?.name || p.series || '—';
+              const detailHref = p.slug ? `/products/${p.slug}` : null;
+              return (
+                <div key={p.id} className="card">
+                  {p.image_url ? (
+                    <img src={p.image_url} alt={p.model_no} className="card-img" />
+                  ) : (
+                    <div className="card-img-placeholder">
+                      {p.brands?.name || 'SupplierZon'} • {p.model_no}
                     </div>
-                    <div className="spec-row">
-                      <span className="spec-label">Series</span>
-                      <span className="spec-val">{p.series || '—'}</span>
+                  )}
+                  <div className="card-body">
+                    <div>
+                      <div className="card-top">
+                        <span className="badge">{p.brands?.name || 'Brand'}</span>
+                        <span className="badge badge-sub">
+                          {p.subcategories?.name || p.categories?.name || 'VFD'}
+                        </span>
+                      </div>
+                      <h3>{p.model_no}</h3>
+                      <div className="price-tag">{formatPriceRange(p.price_min, p.price_max)}</div>
+                      <div className="specs">
+                        <div className="spec-row">
+                          <span className="spec-label">Series</span>
+                          <span className="spec-val">{seriesName}</span>
+                        </div>
+                        <div className="spec-row">
+                          <span className="spec-label">Power</span>
+                          <span className="spec-val">{p.power_kw || '—'}</span>
+                        </div>
+                        <div className="spec-row">
+                          <span className="spec-label">Voltage / Phase</span>
+                          <span className="spec-val">
+                            {p.voltage || '—'} {p.phase ? `(${p.phase})` : ''}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="spec-row">
-                      <span className="spec-label">Power</span>
-                      <span className="spec-val">{p.power_kw || '—'}</span>
-                    </div>
-                    <div className="spec-row">
-                      <span className="spec-label">Voltage</span>
-                      <span className="spec-val">{p.voltage || '—'}</span>
-                    </div>
-                    <div className="spec-row">
-                      <span className="spec-label">Phase</span>
-                      <span className="spec-val">{p.phase || '—'}</span>
+
+                    <div className="btn-row">
+                      <button className="btn" onClick={() => openEnquiry(p)}>
+                        Get Quote
+                      </button>
+                      {detailHref && (
+                        <Link href={detailHref} className="btn btn-outline">
+                          Details
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </div>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setSelected(p);
-                    setStatus({ type: '', text: '' });
-                  }}
-                >
-                  Get Quote / Enquiry
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>
+
+      <footer className="footer">
+        <div className="footer-inner">
+          <div>
+            <strong>SupplierZon</strong> — B2B Industrial Automation Marketplace
+          </div>
+          <div className="nav-links">
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+            <a href={buildWhatsAppLink(null)} target="_blank" rel="noreferrer">
+              WhatsApp: +{WHATSAPP_NUMBER}
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {selected && (
         <div className="modal-bg" onClick={() => setSelected(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3>Enquiry: {selected.model_no}</h3>
-            <div className="modal-sub">
-              {selected.brands?.name || ''} {selected.power_kw ? `• ${selected.power_kw}` : ''} {selected.phase ? `• ${selected.phase}` : ''}
-            </div>
+            <p style={{ fontSize: 13, color: '#64748b', marginBottom: 10 }}>
+              {selected.brands?.name} • {formatPriceRange(selected.price_min, selected.price_max)}
+            </p>
             <form onSubmit={submitEnquiry}>
               <label>Your Name *</label>
               <input
@@ -268,14 +353,13 @@ export default function Home() {
               <label>City *</label>
               <input
                 required
-                placeholder="e.g. Noida, Pune, Ahmedabad"
+                placeholder="e.g. Greater Noida, Pune"
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
               />
-              <label>Quantity / Requirement</label>
+              <label>Requirement / Selected Product</label>
               <textarea
-                rows={3}
-                placeholder="Mention quantity, delivery location, or notes..."
+                rows={5}
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
               />
@@ -283,10 +367,23 @@ export default function Home() {
                 <button type="submit" className="btn" disabled={submitting}>
                   {submitting ? 'Submitting...' : 'Submit Enquiry'}
                 </button>
-                <button type="button" className="btn btn-cancel" onClick={() => setSelected(null)}>
-                  Close
-                </button>
+                <a
+                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(form.message)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-primary"
+                >
+                  Send on WhatsApp
+                </a>
               </div>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ marginTop: 8 }}
+                onClick={() => setSelected(null)}
+              >
+                Close
+              </button>
               {status.text && (
                 <div className={status.type === 'ok' ? 'status-ok' : 'status-err'}>
                   {status.text}
