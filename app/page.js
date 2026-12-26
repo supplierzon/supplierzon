@@ -47,6 +47,7 @@ export default function Home() {
           supabase
             .from('products')
             .select('*, brands(name), categories(name), subcategories(name), series_ref:series(name)')
+            .eq('status', 'live')
             .order('id', { ascending: false }),
           supabase.from('subcategories').select('*').order('name', { ascending: true }),
           supabase.from('brands').select('*').order('name', { ascending: true }),
