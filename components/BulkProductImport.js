@@ -8,53 +8,79 @@ const SAMPLE_HEADERS =
 const SAMPLE_ROW =
   'Drives,VFD,Delta,VFD-EL,VFD015EL43A,1.5 kW,415V,3 Phase,12500,15000,Compact AC motor drive,Output Current: 4.2A | IP20';
 
-function parseLine(line, delimiter) {
-  if (delimiter === '\t') {
-    return line.split('\t').map((c) => c.trim());
-  }
-  const result = [];
-  let current = '';
+function parseRowsWithQuotes(rawText, delimiter) {
+  const rows = [];
+  let row = [];
+  let cell = '';
   let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+
+  for (let i = 0; i < rawText.length; i++) {
+    const ch = rawText[i];
+    const next = rawText[i + 1];
+
     if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
+      if (inQuotes && next === '"') {
+        cell += '"';
         i++;
       } else {
         inQuotes = !inQuotes;
       }
     } else if (ch === delimiter && !inQuotes) {
-      result.push(current.trim());
-      current = '';
+      row.push(cell.trim());
+      cell = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && next === '\n') i++;
+      row.push(cell.trim());
+      cell = '';
+      if (row.some((c) => c !== '')) rows.push(row);
+      row = [];
     } else {
-      current += ch;
+      cell += ch;
     }
   }
-  result.push(current.trim());
-  return result;
+
+  row.push(cell.trim());
+  if (row.some((c) => c !== '')) rows.push(row);
+  return rows;
+}
+
+function normalizeHeader(h) {
+  const clean = (h || '').trim().toLowerCase().replace(/\s+/g, '_');
+  const aliases = {
+    model: 'model_no',
+    model_number: 'model_no',
+    part_no: 'model_no',
+    part_number: 'model_no',
+    power: 'power_kw',
+    specifications: 'details',
+    specification: 'details',
+    specs_text: 'details',
+    sub_category: 'subcategory',
+    sub_cat: 'subcategory',
+    min_price: 'price_min',
+    max_price: 'price_max',
+    image: 'image_url',
+  };
+  return aliases[clean] || clean;
 }
 
 function parseTableText(rawText) {
-  const lines = rawText
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .split('\n')
-    .filter((l) => l.trim() !== '');
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) return [];
 
-  if (lines.length < 2) return [];
+  const firstLine = trimmed.split(/\r?\n/)[0] || '';
+  const delimiter = firstLine.includes('\t') ? '\t' : ',';
+  const allRows = parseRowsWithQuotes(trimmed, delimiter);
 
-  const headerLine = lines[0];
-  const delimiter = headerLine.includes('\t') ? '\t' : ',';
-  const headers = parseLine(headerLine, delimiter).map((h) =>
-    h.toLowerCase().replace(/\s+/g, '_')
-  );
+  if (allRows.length < 2) return [];
 
-  return lines.slice(1).map((line) => {
-    const values = parseLine(line, delimiter);
+  const headers = allRows[0].map(normalizeHeader);
+
+  return allRows.slice(1).map((values) => {
     const obj = {};
     headers.forEach((h, idx) => {
-      obj[h] = values[idx] !== undefined ? values[idx] : '';
+      if (!h) return; // ignore trailing empty commas
+      obj[h] = values[idx] !== undefined ? values[idx].replace(/\s*\n\s*/g, ' ').trim() : '';
     });
     return obj;
   });
@@ -123,20 +149,32 @@ export default function BulkProductImport({
     rows.forEach((row, idx) => {
       const modelNo = (row.model_no || '').trim();
       if (!modelNo) {
-        skipped.push(`Row ${idx + 2} (missing model_no)`);
+        skipped.push(`Row ${idx + 2} (missing model)`);
         return;
       }
 
       const brandId = findIdByName(brands, row.brand);
-      const catId = findIdByName(categories, row.category);
-      const subId = findIdByName(subcategories, row.subcategory);
+      let catId = findIdByName(categories, row.category);
+      let subId = findIdByName(subcategories, row.subcategory);
+
+      // If user puts subcategory name (e.g. "VFD") inside "Category" column
+      if (!subId && row.category) {
+        const matchedSub = subcategories.find(
+          (sc) => (sc.name || '').trim().toLowerCase() === row.category.trim().toLowerCase()
+        );
+        if (matchedSub) {
+          subId = matchedSub.id;
+          if (!catId && matchedSub.category_id) catId = matchedSub.category_id;
+        }
+      }
+
       const matchedSeries = seriesList.find(
         (s) =>
           (s.name || '').trim().toLowerCase() === (row.series || '').trim().toLowerCase() &&
           (!brandId || String(s.brand_id) === String(brandId))
       );
 
-      // Any extra column automatically goes into specs JSONB
+      // Any extra column (like Product Name) goes into specs JSONB
       const specs = {};
       Object.entries(row).forEach(([k, v]) => {
         if (!STANDARD_COLS.has(k) && v && String(v).trim() !== '') {
@@ -147,8 +185,14 @@ export default function BulkProductImport({
       const autoSlug =
         (row.slug || '').trim() || slugify(`${row.brand || ''} ${modelNo}`);
 
-      const minVal = row.price_min !== '' && !isNaN(Number(row.price_min)) ? Number(row.price_min) : null;
-      const maxVal = row.price_max !== '' && !isNaN(Number(row.price_max)) ? Number(row.price_max) : null;
+      const minVal =
+        row.price_min !== undefined && row.price_min !== '' && !isNaN(Number(row.price_min))
+          ? Number(row.price_min)
+          : null;
+      const maxVal =
+        row.price_max !== undefined && row.price_max !== '' && !isNaN(Number(row.price_max))
+          ? Number(row.price_max)
+          : null;
 
       payloads.push({
         category_id: catId,
