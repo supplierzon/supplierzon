@@ -225,7 +225,9 @@ export default function BulkProductImport({
     setImporting(true);
     try {
       const supabase = getSupabase();
-      const { error } = await supabase.from('products').insert(payloads);
+      const { error } = await supabase
+  .from('products')
+  .upsert(payloads, { onConflict: 'slug', ignoreDuplicates: true });
       if (error) {
         setResultMsg({ type: 'err', text: `Import failed: ${error.message}` });
       } else {
