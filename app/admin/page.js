@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { formatPriceRange, getSupabase, slugify } from '../../lib/supabase';
 import SpecsInput from '../../components/SpecsInput';
+import BulkProductImport from '../../components/BulkProductImport';
 
 const emptyProduct = {
   category_id: '',
@@ -23,6 +24,7 @@ const emptyProduct = {
   seo_title: '',
   seo_description: '',
   specs: {},
+  status: 'draft',
 };
 
 const emptySeller = {
@@ -204,6 +206,7 @@ export default function AdminPage() {
       seo_title: p.seo_title || '',
       seo_description: p.seo_description || '',
       specs: p.specs || {},
+      status: p.status || 'draft',
     });
     setMsg({ type: '', text: '' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -247,6 +250,7 @@ export default function AdminPage() {
       seo_title: pForm.seo_title.trim() || null,
       seo_description: pForm.seo_description.trim() || null,
       specs: pForm.specs || {},
+      status: pForm.status || 'draft',
     };
 
     const { error } = editProductId
@@ -265,6 +269,16 @@ export default function AdminPage() {
       setEditProductId(null);
       setPForm(emptyProduct);
       setImageFile(null);
+      loadAll();
+    }
+  }
+
+  async function updateProductStatus(id, status) {
+    const supabase = getSupabase();
+    const { error } = await supabase.from('products').update({ status }).eq('id', id);
+    if (error) setMsg({ type: 'err', text: error.message });
+    else {
+      setMsg({ type: 'ok', text: `Product status updated to "${status}".` });
       loadAll();
     }
   }
@@ -616,6 +630,14 @@ export default function AdminPage() {
         {/* PRODUCTS TAB */}
         {tab === 'products' && (
           <>
+            <BulkProductImport
+              categories={categories}
+              subcategories={subcategories}
+              brands={brands}
+              seriesList={seriesList}
+              onDone={loadAll}
+            />
+
             <div className="panel">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <h2 style={{ fontSize: 18 }}>
@@ -773,6 +795,17 @@ export default function AdminPage() {
                     onChange={(e) => setPForm({ ...pForm, image_url: e.target.value })}
                   />
                 </div>
+                <div>
+                  <label className="form-label">Status</label>
+                  <select
+                    className="form-select"
+                    value={pForm.status}
+                    onChange={(e) => setPForm({ ...pForm, status: e.target.value })}
+                  >
+                    <option value="draft">Draft (Hidden)</option>
+                    <option value="live">Live (Approved)</option>
+                  </select>
+                </div>
                 <div className="form-full">
                   <label className="form-label">Short Description</label>
                   <textarea
@@ -825,6 +858,7 @@ export default function AdminPage() {
                     <th>Category</th>
                     <th>Series</th>
                     <th>Price Range</th>
+                    <th>Status</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -837,10 +871,30 @@ export default function AdminPage() {
                       <td>{p.series_ref?.name || p.series || '—'}</td>
                       <td>{formatPriceRange(p.price_min, p.price_max)}</td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <span className={`badge ${p.status === 'live' ? '' : 'badge-sub'}`}>
+                          {p.status || 'draft'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           <button className="btn btn-outline btn-sm" onClick={() => startEditProduct(p)}>
                             Edit
                           </button>
+                          {p.status !== 'live' ? (
+                            <button
+                              className="btn btn-sm"
+                              onClick={() => updateProductStatus(p.id, 'live')}
+                            >
+                              Approve
+                            </button>
+                          ) : (
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => updateProductStatus(p.id, 'draft')}
+                            >
+                              Hide
+                            </button>
+                          )}
                           <button className="btn btn-danger btn-sm" onClick={() => deleteRow('products', p.id)}>
                             Delete
                           </button>
