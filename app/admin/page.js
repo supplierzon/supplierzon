@@ -57,6 +57,8 @@ export default function AdminPage() {
   const loadedUserIdRef = useRef(null);
 
   const [tab, setTab] = useState('products');
+  const [productPage, setProductPage] = useState(1);
+  const PRODUCTS_PER_PAGE = 50;
   const [categories, setCategories] = useState([]);
   const [subcategories, setSubcategories] = useState([]);
   const [brands, setBrands] = useState([]);
@@ -569,6 +571,18 @@ export default function AdminPage() {
   }
 
   const pendingCount = sellers.filter((s) => s.status === 'pending').length;
+  const sortedProducts = [...products].sort((a, b) => {
+  const aLive = a.status === 'live' ? 1 : 0;
+  const bLive = b.status === 'live' ? 1 : 0;
+  if (aLive !== bLive) return aLive - bLive; // draft upar, live neeche
+  return (b.id || 0) - (a.id || 0);
+});
+const totalProductPages = Math.max(1, Math.ceil(sortedProducts.length / PRODUCTS_PER_PAGE));
+const safeProductPage = Math.min(productPage, totalProductPages);
+const paginatedProducts = sortedProducts.slice(
+  (safeProductPage - 1) * PRODUCTS_PER_PAGE,
+  safeProductPage * PRODUCTS_PER_PAGE
+);
 
   return (
     <>
@@ -635,7 +649,7 @@ export default function AdminPage() {
               subcategories={subcategories}
               brands={brands}
               seriesList={seriesList}
-              onDone={loadAll}
+               onDone={() => { setProductPage(1); loadAll(); }}
             />
 
             <div className="panel">
@@ -863,7 +877,7 @@ export default function AdminPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((p) => (
+                  {paginatedProducts.map((p) => (
                     <tr key={p.id}>
                       <td><strong>{p.model_no}</strong></td>
                       <td>{p.brands?.name || '—'}</td>
@@ -904,6 +918,40 @@ export default function AdminPage() {
                   ))}
                 </tbody>
               </table>
+                    {totalProductPages > 1 && (
+  <div
+    style={{
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginTop: 14,
+      flexWrap: 'wrap',
+      gap: 10,
+    }}
+  >
+    <span style={{ fontSize: 13, color: '#64748b' }}>
+      Page {safeProductPage} of {totalProductPages} (Total: {sortedProducts.length} products)
+    </span>
+    <div style={{ display: 'flex', gap: 8 }}>
+      <button
+        type="button"
+        className="btn btn-outline btn-sm"
+        disabled={safeProductPage <= 1}
+        onClick={() => setProductPage((p) => Math.max(1, p - 1))}
+      >
+        ← Previous
+      </button>
+      <button
+        type="button"
+        className="btn btn-outline btn-sm"
+        disabled={safeProductPage >= totalProductPages}
+        onClick={() => setProductPage((p) => Math.min(totalProductPages, p + 1))}
+      >
+        Next →
+      </button>
+    </div>
+  </div>
+)}
             </div>
           </>
         )}
