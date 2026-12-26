@@ -16,6 +16,7 @@ async function fetchProduct(slug) {
     .from('products')
     .select('*, brands(name), categories(name), subcategories(name), series_ref:series(name)')
     .eq('slug', slug)
+    .eq('status', 'live')
     .single();
   return data;
 }
