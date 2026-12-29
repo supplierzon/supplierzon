@@ -1,12 +1,21 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { getSupabase } from '../../lib/supabase';
+import Header from '../../components/Header';
+import Footer from '../../components/Footer';
+import {
+  CONTACT_EMAIL,
+  WHATSAPP_NUMBER,
+  getSupabase,
+} from '../../lib/supabase';
 
 export default function SellersPage() {
   const [brands, setBrands] = useState([]);
   const [sellers, setSellers] = useState([]);
+  const [settings, setSettings] = useState({
+    whatsapp_number: WHATSAPP_NUMBER,
+    contact_email: CONTACT_EMAIL,
+  });
   const [selectedBrand, setSelectedBrand] = useState('');
   const [buyerCity, setBuyerCity] = useState('');
   const [buyerState, setBuyerState] = useState('');
@@ -19,18 +28,29 @@ export default function SellersPage() {
       setLoadError('');
       try {
         const supabase = getSupabase();
-        const [bRes, sRes] = await Promise.all([
+        const [bRes, sRes, setRes] = await Promise.all([
           supabase.from('brands').select('id, name, logo_url').order('name'),
           supabase
             .from('sellers')
             .select('*, seller_brands(brand_id, brands(name))')
             .eq('status', 'approved')
             .order('company_name'),
+          supabase
+            .from('site_settings')
+            .select('whatsapp_number, contact_email')
+            .eq('id', 1)
+            .maybeSingle(),
         ]);
         if (bRes.error) setLoadError(`Brands error: ${bRes.error.message}`);
         if (sRes.error) setLoadError(`Sellers error: ${sRes.error.message}`);
         setBrands(bRes.data || []);
         setSellers(sRes.data || []);
+        if (setRes.data) {
+          setSettings({
+            whatsapp_number: setRes.data.whatsapp_number || WHATSAPP_NUMBER,
+            contact_email: setRes.data.contact_email || CONTACT_EMAIL,
+          });
+        }
       } catch (err) {
         setLoadError(err.message || 'Could not load sellers.');
       } finally {
@@ -39,6 +59,8 @@ export default function SellersPage() {
     }
     load();
   }, []);
+
+  const waClean = (settings.whatsapp_number || '').replace(/\D/g, '');
 
   const rankedSellers = useMemo(() => {
     const cityQ = buyerCity.trim().toLowerCase();
@@ -74,21 +96,7 @@ export default function SellersPage() {
 
   return (
     <>
-      <header className="header">
-        <div className="header-inner">
-          <Link href="/" className="logo">
-            Supplier<span>Zon</span>
-          </Link>
-          <div className="nav-links">
-            <Link href="/" className="nav-btn">
-              Products
-            </Link>
-            <Link href="/become-supplier" className="nav-btn nav-btn-wa">
-              Become a Seller
-            </Link>
-          </div>
-        </div>
-      </header>
+      <Header whatsappNumber={waClean} />
 
       <main className="container">
         <section className="hero">
@@ -216,6 +224,8 @@ export default function SellersPage() {
           </div>
         )}
       </main>
+
+      <Footer whatsappNumber={waClean} contactEmail={settings.contact_email} />
     </>
   );
 }
