@@ -158,26 +158,7 @@ export default function Home() {
 
   return (
     <>
-      <header className="header">
-        <div className="header-inner">
-          <Link href="/" className="logo">
-            Supplier<span>Zon</span>
-          </Link>
-          <div className="nav-links">
-            <Link href="/sellers" className="nav-btn">Find Sellers</Link>
-            <Link href="/become-supplier" className="nav-btn">Become a Seller</Link>
-            <a
-              href={`https://wa.me/${waClean}`}
-              target="_blank"
-              rel="noreferrer"
-              className="nav-btn nav-btn-wa"
-            >
-              WhatsApp Quote
-            </a>
-            <Link href="/admin" className="nav-btn">Admin</Link>
-          </div>
-        </div>
-      </header>
+      <Header whatsappNumber={waClean} />
 
       <main className="container">
         <section className="hero">
@@ -386,21 +367,7 @@ export default function Home() {
         )}
       </main>
 
-      <footer className="footer">
-        <div className="footer-inner">
-          <div>
-            <strong>SupplierZon</strong> — B2B Industrial Automation Marketplace
-          </div>
-          <div className="nav-links">
-            <Link href="/sellers">Find Sellers</Link>
-            <Link href="/become-supplier">Become a Seller</Link>
-            <a href={`mailto:${settings.contact_email}`}>{settings.contact_email}</a>
-            <a href={`https://wa.me/${waClean}`} target="_blank" rel="noreferrer">
-              WhatsApp: +{settings.whatsapp_number}
-            </a>
-          </div>
-        </div>
-      </footer>
+      <Footer whatsappNumber={waClean} contactEmail={settings.contact_email} />
 
       {selected && (
         <div className="modal-bg" onClick={() => setSelected(null)}>
