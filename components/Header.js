@@ -9,8 +9,8 @@ export default function Header({ whatsappNumber = '' }) {
         <Link href="/" className="logo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div
             style={{
-              width: 48,
-              height: 48,
+              width: 70,
+              height: 60,
               overflow: 'hidden',
               display: 'flex',
               alignItems: 'center',
@@ -22,7 +22,7 @@ export default function Header({ whatsappNumber = '' }) {
   src="/logo.png"
   alt="SupplierZon"
   style={{
-    height: 48,
+    height: 70,
     width: 'auto',
     maxWidth: '100%',
     display: 'block',
