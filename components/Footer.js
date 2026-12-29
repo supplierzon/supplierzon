@@ -28,17 +28,24 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
     <footer className="footer">
       <div className="footer-inner" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 20 }}>
         <div>
-          <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, textDecoration: 'none', color: '#0f172a' }}>
+          <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: '#ffffff' }}>
             <img
               src="/logo.png"
               alt="SupplierZon"
-              style={{ height: 30, width: 'auto', objectFit: 'contain' }}
+              style={{
+                height: 36,
+                width: 'auto',
+                objectFit: 'contain',
+                background: '#ffffff',
+                padding: '4px 6px',
+                borderRadius: 8,
+              }}
             />
-            <strong style={{ fontSize: 16 }}>
-              Supplier<span style={{ color: '#2563eb' }}>Zon</span>
+            <strong style={{ fontSize: 18, color: '#ffffff' }}>
+              Supplier<span style={{ color: '#38bdf8' }}>Zon</span>
             </strong>
           </Link>
-          <div style={{ fontSize: 13, color: '#64748b', marginTop: 6 }}>
+          <div style={{ fontSize: 13, color: '#cbd5e1', marginTop: 8 }}>
             B2B Industrial Automation Marketplace
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
