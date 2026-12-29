@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import Header from '../../../components/Header';
+import Footer from '../../../components/Footer';
 import {
   CONTACT_EMAIL,
   WHATSAPP_NUMBER,
@@ -56,22 +58,27 @@ export default async function ProductDetail({ params }) {
     fetchSettings(),
   ]);
 
+  const contactEmail = settings.contact_email;
+  const waNumber = settings.whatsapp_number;
+
   if (!product) {
     return (
-      <main className="container">
-        <div className="info-box">
-          <p style={{ marginBottom: 14 }}>Product not found.</p>
-          <Link href="/" className="btn btn-primary btn-sm">
-            Back to Catalog
-          </Link>
-        </div>
-      </main>
+      <>
+        <Header whatsappNumber={waNumber} />
+        <main className="container">
+          <div className="info-box">
+            <p style={{ marginBottom: 14 }}>Product not found.</p>
+            <Link href="/" className="btn btn-primary btn-sm">
+              Back to Catalog
+            </Link>
+          </div>
+        </main>
+        <Footer whatsappNumber={waNumber} contactEmail={contactEmail} />
+      </>
     );
   }
 
   const seriesName = product.series_ref?.name || product.series || '—';
-  const contactEmail = settings.contact_email;
-  const waNumber = settings.whatsapp_number;
   const waText = encodeURIComponent(
     `Hi, I need a quote for:\nBrand: ${product.brands?.name || '—'}\nModel: ${product.model_no}\nPower: ${product.power_kw || '—'}`
   );
@@ -79,24 +86,7 @@ export default async function ProductDetail({ params }) {
 
   return (
     <>
-      <header className="header">
-        <div className="header-inner">
-          <Link href="/" className="logo">
-            Supplier<span>Zon</span>
-          </Link>
-          <div className="nav-links">
-            <Link href="/" className="nav-btn">
-              ← Back to Catalog
-            </Link>
-            <Link href="/sellers" className="nav-btn">
-              Find Sellers
-            </Link>
-            <a href={`mailto:${contactEmail}`} className="nav-btn">
-              {contactEmail}
-            </a>
-          </div>
-        </div>
-      </header>
+      <Header whatsappNumber={waNumber} />
 
       <main className="container">
         <nav style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>
@@ -205,6 +195,8 @@ export default async function ProductDetail({ params }) {
           productModel={product.model_no}
         />
       </main>
+
+      <Footer whatsappNumber={waNumber} contactEmail={contactEmail} />
     </>
   );
 }
