@@ -3,7 +3,6 @@ import Link from 'next/link';
 export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
   const waClean = (whatsappNumber || '').replace(/\D/g, '');
 
-  // Apne actual social media links yahan update karein
   const socialLinks = {
     linkedin: 'https://www.linkedin.com/',
     instagram: 'https://www.instagram.com/',
@@ -20,7 +19,7 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
     borderRadius: 8,
     border: '1px solid #cbd5e1',
     color: '#334155',
-    background: '#ffffff',
+    background: '#f8fafc',
     textDecoration: 'none',
   };
 
@@ -28,24 +27,34 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
     <footer className="footer">
       <div className="footer-inner" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 20 }}>
         <div>
-          <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: '#ffffff' }}>
-            <img
-              src="/logo.png"
-              alt="SupplierZon"
+          <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: '#0f172a' }}>
+            <div
               style={{
-                height: 36,
-                width: 'auto',
-                objectFit: 'contain',
-                background: '#ffffff',
-                padding: '4px 6px',
-                borderRadius: 8,
+                width: 44,
+                height: 44,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
               }}
-            />
-            <strong style={{ fontSize: 18, color: '#ffffff' }}>
-              Supplier<span style={{ color: '#38bdf8' }}>Zon</span>
+            >
+              <img
+                src="/logo.png"
+                alt="SupplierZon"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  transform: 'scale(2.2)',
+                }}
+              />
+            </div>
+            <strong style={{ fontSize: 18, color: '#0f172a' }}>
+              Supplier<span style={{ color: '#2563eb' }}>Zon</span>
             </strong>
           </Link>
-          <div style={{ fontSize: 13, color: '#cbd5e1', marginTop: 8 }}>
+          <div style={{ fontSize: 13, color: '#64748b', marginTop: 8 }}>
             B2B Industrial Automation Marketplace
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
@@ -77,7 +86,7 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
               </a>
             )}
           </div>
-          <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 12 }}>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 12 }}>
             © {new Date().getFullYear()} SupplierZon. All rights reserved.
           </div>
         </div>
