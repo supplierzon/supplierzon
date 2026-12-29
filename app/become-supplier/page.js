@@ -1,8 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { getSupabase } from '../../lib/supabase';
+import Header from '../../components/Header';
+import Footer from '../../components/Footer';
+import {
+  CONTACT_EMAIL,
+  WHATSAPP_NUMBER,
+  getSupabase,
+} from '../../lib/supabase';
 
 const emptyForm = {
   company_name: '',
@@ -20,17 +25,40 @@ export default function BecomeSupplier() {
   const [brands, setBrands] = useState([]);
   const [selectedBrands, setSelectedBrands] = useState([]);
   const [form, setForm] = useState(emptyForm);
+  const [settings, setSettings] = useState({
+    whatsapp_number: WHATSAPP_NUMBER,
+    contact_email: CONTACT_EMAIL,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
 
   useEffect(() => {
-    const supabase = getSupabase();
-    supabase
-      .from('brands')
-      .select('id, name, logo_url')
-      .order('name')
-      .then(({ data }) => setBrands(data || []));
+    async function load() {
+      try {
+        const supabase = getSupabase();
+        const [bRes, setRes] = await Promise.all([
+          supabase.from('brands').select('id, name, logo_url').order('name'),
+          supabase
+            .from('site_settings')
+            .select('whatsapp_number, contact_email')
+            .eq('id', 1)
+            .maybeSingle(),
+        ]);
+        if (!bRes.error) setBrands(bRes.data || []);
+        if (setRes.data) {
+          setSettings({
+            whatsapp_number: setRes.data.whatsapp_number || WHATSAPP_NUMBER,
+            contact_email: setRes.data.contact_email || CONTACT_EMAIL,
+          });
+        }
+      } catch {
+        // Fallback to default constants from lib/supabase
+      }
+    }
+    load();
   }, []);
+
+  const waClean = (settings.whatsapp_number || '').replace(/\D/g, '');
 
   function toggleBrand(id) {
     setSelectedBrands((prev) =>
@@ -81,21 +109,7 @@ export default function BecomeSupplier() {
 
   return (
     <>
-      <header className="header">
-        <div className="header-inner">
-          <Link href="/" className="logo">
-            Supplier<span>Zon</span>
-          </Link>
-          <div className="nav-links">
-            <Link href="/" className="nav-btn">
-              Products
-            </Link>
-            <Link href="/sellers" className="nav-btn">
-              Find Sellers
-            </Link>
-          </div>
-        </div>
-      </header>
+      <Header whatsappNumber={waClean} />
 
       <main className="container" style={{ maxWidth: 720 }}>
         <div className="panel">
@@ -232,6 +246,8 @@ export default function BecomeSupplier() {
           )}
         </div>
       </main>
+
+      <Footer whatsappNumber={waClean} contactEmail={settings.contact_email} />
     </>
   );
 }
