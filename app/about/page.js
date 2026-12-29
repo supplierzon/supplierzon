@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import Header from '../../components/Header';
+import Footer from '../../components/Footer';
 import {
   CONTACT_EMAIL,
   WHATSAPP_NUMBER,
@@ -41,28 +43,7 @@ export default async function AboutPage() {
 
   return (
     <>
-      <header className="header">
-        <div className="header-inner">
-          <Link href="/" className="logo">
-            Supplier<span>Zon</span>
-          </Link>
-          <div className="nav-links">
-            <Link href="/" className="nav-btn">Products</Link>
-            <Link href="/sellers" className="nav-btn">Find Sellers</Link>
-            <Link href="/become-supplier" className="nav-btn">Become a Seller</Link>
-            {waClean && (
-              <a
-                href={`https://wa.me/${waClean}`}
-                target="_blank"
-                rel="noreferrer"
-                className="nav-btn nav-btn-wa"
-              >
-                WhatsApp Quote
-              </a>
-            )}
-          </div>
-        </div>
-      </header>
+      <Header whatsappNumber={waClean} />
 
       <main className="container">
         <nav style={{ fontSize: 13, color: '#64748b', marginBottom: 14 }}>
@@ -148,24 +129,7 @@ export default async function AboutPage() {
         </section>
       </main>
 
-      <footer className="footer">
-        <div className="footer-inner">
-          <div>
-            <strong>SupplierZon</strong> — B2B Industrial Automation Marketplace
-          </div>
-          <div className="nav-links">
-            <Link href="/about">About Us</Link>
-            <Link href="/sellers">Find Sellers</Link>
-            <Link href="/become-supplier">Become a Seller</Link>
-            <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
-            {waClean && (
-              <a href={`https://wa.me/${waClean}`} target="_blank" rel="noreferrer">
-                WhatsApp: +{waClean}
-              </a>
-            )}
-          </div>
-        </div>
-      </footer>
+      <Footer whatsappNumber={waClean} contactEmail={contactEmail} />
     </>
   );
 }
