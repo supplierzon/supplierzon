@@ -6,15 +6,21 @@ export default function Header({ whatsappNumber = '' }) {
   return (
     <header className="header">
       <div className="header-inner">
-        <Link href="/" className="logo" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {/* public/logo.png upload karne ke baad yeh image automatically dikhegi */}
+        <Link href="/" className="logo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <img
             src="/logo.png"
             alt="SupplierZon"
-            style={{ height: 34, width: 'auto', objectFit: 'contain' }}
+            style={{
+              height: 40,
+              width: 'auto',
+              objectFit: 'contain',
+              background: '#ffffff',
+              padding: '4px 6px',
+              borderRadius: 8,
+            }}
           />
-          <span>
-            Supplier<span>Zon</span>
+          <span style={{ color: '#ffffff' }}>
+            Supplier<span style={{ color: '#38bdf8' }}>Zon</span>
           </span>
         </Link>
 
