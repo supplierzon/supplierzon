@@ -22,9 +22,8 @@ export default function Header({ whatsappNumber = '' }) {
   src="/logo.png"
   alt="SupplierZon"
   style={{
-    height: 70,
+    height: 48,
     width: 'auto',
-    maxWidth: '100%',
     display: 'block',
   }}
 />
