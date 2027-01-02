@@ -18,15 +18,15 @@ export default function Header({ whatsappNumber = '' }) {
               flexShrink: 0,
             }}
           >
-            <img
-  src="/logo.png"
-  alt="SupplierZon"
-  style={{
-    height: 48,
-    width: 'auto',
-    display: 'block',
-  }}
-/>
+                    <img
+          src="/logo.png"
+          alt="SupplierZon"
+          style={{
+            height: 48,
+            width: 'auto',
+            display: 'block',
+          }}
+        />
           </div>
           <span style={{ color: '#0f172a' }}>
             Supplier<span style={{ color: '#2563eb' }}>Zon</span>
