@@ -32,8 +32,8 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              width: 100,
-              height: 60,
+              width: 200,
+              height: 120,
             }}
           >
             <img
