@@ -40,15 +40,14 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
               }}
             >
                 <img
-                  src="/logo.png"
-                  alt="SupplierZon"
-                  style={{
-                    height: 48,
-                    width: 'auto',
-                    maxWidth: '100%',
-                    display: 'block',
-                  }}
-                />
+  src="/logo.png"
+  alt="SupplierZon"
+  style={{
+    height: 44,
+    width: 'auto',
+    display: 'block',
+  }}
+/>
             </div>
             <strong style={{ fontSize: 18, color: '#0f172a' }}>
               Supplier<span style={{ color: '#2563eb' }}>Zon</span>
