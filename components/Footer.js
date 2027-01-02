@@ -27,31 +27,26 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
     <footer className="footer">
       <div className="footer-inner" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 20 }}>
         <div>
-          <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: '#0f172a' }}>
-            <div
+          <Link
+            href="/"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              width: 100,
+              height: 60,
+            }}
+          >
+            <img
+              src="/logo.png"
+              alt="SupplierZon"
               style={{
-                width: 44,
-                height: 44,
-                overflow: 'hidden',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                objectPosition: 'left center',
+                display: 'block',
               }}
-            >
-                <img
-  src="/logo.png"
-  alt="SupplierZon"
-  style={{
-    height: 44,
-    width: 'auto',
-    display: 'block',
-  }}
-/>
-            </div>
-            <strong style={{ fontSize: 18, color: '#0f172a' }}>
-              Supplier<span style={{ color: '#2563eb' }}>Zon</span>
-            </strong>
+            />
           </Link>
           <div style={{ fontSize: 13, color: '#64748b', marginTop: 8 }}>
             B2B Industrial Automation Marketplace
@@ -97,7 +92,7 @@ export default function Footer({ whatsappNumber = '', contactEmail = '' }) {
           <Link href="/about">About Us</Link>
           <Link href="/contact">Contact Us</Link>
           <Link href="/privacy-policy">Privacy Policy</Link>
-          <Link href="/terms">Terms & Conditions</Link>
+          <Link href="/terms">Terms &amp; Conditions</Link>
         </div>
 
         <div className="nav-links" style={{ flexWrap: 'wrap' }}>
