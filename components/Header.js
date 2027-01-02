@@ -6,31 +6,27 @@ export default function Header({ whatsappNumber = '' }) {
   return (
     <header className="header">
       <div className="header-inner">
-        <Link href="/" className="logo" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 70,
-              height: 60,
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-                    <img
-          src="/logo.png"
-          alt="SupplierZon"
+        <Link
+          href="/"
           style={{
-            height: 48,
-            width: 'auto',
-            display: 'block',
+            display: 'inline-flex',
+            alignItems: 'center',
+            width: 100,
+            height: 60,
+            flexShrink: 0,
           }}
-        />
-          </div>
-          <span style={{ color: '#0f172a' }}>
-            Supplier<span style={{ color: '#2563eb' }}>Zon</span>
-          </span>
+        >
+          <img
+            src="/logo.png"
+            alt="SupplierZon"
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              objectPosition: 'left center',
+              display: 'block',
+            }}
+          />
         </Link>
 
         <nav className="nav-links">
